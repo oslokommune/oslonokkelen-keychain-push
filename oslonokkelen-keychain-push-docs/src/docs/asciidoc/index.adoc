@@ -230,14 +230,14 @@ Creating a client...
 val ktorHttpClient = HttpClient(CIO)
 
 // Configure credentials needed for authentication
-val config = OslonokkelenKeychainPushClient.Config(
+val config = OslonokkelenClientConfig(
         baseUri = URI.create("https://citykey-api.k8s.oslo.kommune.no"),
         apiSecret = "pepperkake-pepperkake-123",
         systemId = "your-system-id"
 )
 
 // Finally create a keychain push client using your configured ktor client + configuration
-val keychainPushClient = OslonokkelenKeychainPushKtorClient(
+val keychainPushClient = OslonokkelenPushKtorClient(
         client = ktorHttpClient,
         config = config
 )
@@ -250,7 +250,7 @@ We use https://developers.google.com/protocol-buffers/[protobuf] to encode messa
 ====
 [source,protobuf]
 ----
-include::../../../../oslonokkelen-keychain-push-protobuf/src/main/proto/keychain-push.proto[]
+include::../../../../oslonokkelen-keychain-push-protobuf/src/main/proto/keychain-push-v2.proto[]
 ----
 ====
 
