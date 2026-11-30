@@ -50,5 +50,37 @@ different http client.
 ### :oslonokkelen-keychain-push-client-ktor
 Kotlin / Ktor client implementation.
 
+### :oslonokkelen-keychain-push-client-v3
+Kotlin client for push API v3 (JSON, `/api/push/v3/systems/{systemId}`), not tied to a specific http client. It holds
+the request and answer types, `PushV3Json` for reading and writing them, and the `OslonokkelenPushV3Client`
+interface. Answers are read the way integrators are asked to: unknown properties are ignored, and an unknown member
+status or error code is read as `UNKNOWN`.
+
+### :oslonokkelen-keychain-push-client-v3-ktor
+Ktor implementation of `OslonokkelenPushV3Client`.
+
 ### :oslonokkelen-keychain-push-cli
-Simple cli application for testing the api. 
+Simple cli application for testing the api. It speaks both push API v2 and v3. A profile can have an api secret
+(v2), an API client (v3) or both, and commands use v3 when the profile has an API client unless given `--api v2`.
+
+    keychain-pusher config set-api-client --client-id <id> --client-secret <secret>
+    keychain-pusher sync --file booking.yaml          # the same file works with both versions
+    keychain-pusher lists
+    keychain-pusher show --id booking-4711
+    keychain-pusher delete --id booking-4711 --api v2
+
+`./keychain-pusher` runs the cli from this checkout once the jar is built.
+
+#### Tab completion (zsh)
+
+    ./install-zsh-completion
+
+builds the jar, writes the completion script to `~/.config/oslonokkelen/keychain-pusher-completion.zsh` and adds a line
+sourcing it to `~/.zshrc` (only once). Re-run it after commands or options have been added: the script is a static
+snapshot, and sourcing a file avoids starting a JVM in every new shell. It completes `keychain-pusher` and
+`./keychain-pusher`.
+
+Profile ids and list ids complete from plain-text lists in `~/.config/oslonokkelen/keychain-pusher-completion/`, so
+pressing tab never starts a JVM or calls backend. Profile ids are written whenever the configuration is read or changed.
+List ids are written by `lists`, and kept up to date by `sync` and `delete`, so a list id completes once a command has
+seen it. 

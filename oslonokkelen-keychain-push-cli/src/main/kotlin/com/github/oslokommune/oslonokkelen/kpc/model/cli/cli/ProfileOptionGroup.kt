@@ -1,11 +1,9 @@
 package com.github.oslokommune.oslonokkelen.kpc.model.cli.cli
 
-import com.github.ajalt.clikt.completion.CompletionCandidates
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
 import com.github.ajalt.clikt.parameters.options.validate
-import com.github.ajalt.clikt.parameters.types.choice
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.config.ConfigurationHandle
 
 class ProfileOptionGroup(private val configurationHandle: ConfigurationHandle) : OptionGroup(
@@ -16,15 +14,9 @@ class ProfileOptionGroup(private val configurationHandle: ConfigurationHandle) :
     val profileId by option(
         "--profile-id",
         help = "The profile / system you want to use",
-        completionCandidates = CompletionCandidates.Custom.fromStdout("keychain-pusher auto --autocomplete PROFILE_IDS")
+        // Read from a file at tab time rather than fixed in the completion script, which would go stale
+        completionCandidates = CompletionLists.profileIds
     )
-        .choice(
-            if (configurationHandle.profileIds.isNotEmpty()) {
-                configurationHandle.profileIds.associateBy { it }
-            } else {
-                mapOf("missing" to "No profile found")
-            }
-        )
         .required()
         .validate { input ->
             if (!configurationHandle.profileIds.contains(input)) {

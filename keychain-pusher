@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# Runs the cli from this checkout. Build the jar first with ./gradlew :oslonokkelen-keychain-push-cli:shadowJar,
+# or run ./install-zsh-completion, which builds it too.
+exec java -jar "$(dirname "$0")/oslonokkelen-keychain-push-cli/build/libs/keychain-pusher.jar" "$@"

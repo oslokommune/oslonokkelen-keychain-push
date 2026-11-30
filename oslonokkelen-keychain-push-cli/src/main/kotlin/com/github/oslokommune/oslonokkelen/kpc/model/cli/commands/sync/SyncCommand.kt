@@ -1,15 +1,16 @@
 package com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.sync
 
 import com.charleskorn.kaml.Yaml
+import com.github.ajalt.clikt.completion.CompletionCandidates
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliOutput
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliService
-import com.github.oslokommune.oslonokkelen.push.PermissionList
-import com.github.oslokommune.oslonokkelen.push.TimeInterval
-import java.net.URI
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.apiVersionOption
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.show.printList
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.config.Configuration
 import java.nio.file.Files
 import java.nio.file.Paths
 
@@ -22,8 +23,11 @@ class SyncCommand(
 
     private val file by option(
         "--file",
-        help = "Yaml file containing the permission"
+        help = "Yaml file containing the permission",
+        completionCandidates = CompletionCandidates.Path
     ).required()
+
+    private val api by apiVersionOption()
 
     override fun help(context: Context): String {
         return "Sync permission"
@@ -33,31 +37,19 @@ class SyncCommand(
         out.debug("Pushing $file")
 
         val model = readModel()
-        val request = PermissionList.build(model.id, model.title) {
-            for (recipient in model.recipients) {
-                addRecipientByPhoneNumber(recipient.phoneNumber.countryCode, recipient.phoneNumber.phoneNumber, recipient.canShare ?: false)
-            }
-            for (permission in model.permissions) {
-                addPermission(
-                    assetIds = permission.assetIds,
-                    interval = TimeInterval.parse(
-                        fromDate = permission.fromDate,
-                        fromTime = permission.fromTime,
-                        endDate = permission.untilDate,
-                        endTime = permission.untilTime
-                    )
-                )
-            }
-            if (model.link != null) {
-                externalLink(model.link.title, URI.create(model.link.uri))
-            }
-            if (model.information != null) {
-                additionalInformation(model.information.content)
-            }
-        }
+        val session = cliService.activeSession(api)
+        cliService.completionLists.addList(session.profile.id, model.id)
 
-        cliService.withNewSession { pushClient ->
-            pushClient.push(request)
+        when (session.apiVersion) {
+            Configuration.ApiVersion.V2 -> session.withV2Client { pushClient ->
+                pushClient.push(model.toV2())
+            }
+
+            Configuration.ApiVersion.V3 -> session.withV3Client { pushClient ->
+                val result = pushClient.pushList(model.id, model.toV3())
+                echo(if (result.created) "Created list ${model.id}" else "Replaced list ${model.id}")
+                out.printList(result.list)
+            }
         }
     }
 

@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+
+# Builds the latest jar, writes the zsh completion script for keychain-pusher and makes sure .zshrc sources it.
+# Safe to re-run: regenerate after commands or options have been added.
+
+cd "$(dirname "$0")"
+
+JAR=oslonokkelen-keychain-push-cli/build/libs/keychain-pusher.jar
+COMPLETION_FILE="$HOME/.config/oslonokkelen/keychain-pusher-completion.zsh"
+ZSHRC="${ZDOTDIR:-$HOME}/.zshrc"
+SOURCE_LINE="[ -f \"$COMPLETION_FILE\" ] && source \"$COMPLETION_FILE\""
+
+./gradlew -q :oslonokkelen-keychain-push-cli:shadowJar
+
+mkdir -p "$(dirname "$COMPLETION_FILE")"
+java -jar "$JAR" completion zsh > "$COMPLETION_FILE.tmp"
+mv "$COMPLETION_FILE.tmp" "$COMPLETION_FILE"
+echo "Wrote $COMPLETION_FILE"
+
+if [ -f "$ZSHRC" ] && grep -qF "$SOURCE_LINE" "$ZSHRC"; then
+  echo "$ZSHRC already sources it"
+else
+  printf '\n# keychain-pusher tab completion\n%s\n' "$SOURCE_LINE" >> "$ZSHRC"
+  echo "Added source line to $ZSHRC"
+fi
+
+echo "Open a new shell (or run: source $ZSHRC) to use it"

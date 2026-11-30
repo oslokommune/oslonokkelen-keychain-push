@@ -34,6 +34,8 @@ object ConfigProvider {
 
     internal fun write(path: Path, config: Configuration) {
         val yaml = Yaml.default.encodeToString(Configuration.serializer(), config)
+        // On a first run ~/.config/oslonokkelen may not exist yet
+        Files.createDirectories(path.parent)
         Files.write(path, yaml.toByteArray(UTF_8))
     }
 

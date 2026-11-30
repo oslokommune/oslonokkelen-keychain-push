@@ -17,10 +17,8 @@ class ListProfilesCommand(
     }
 
     override fun run() {
-        echo("Listing configured profiles...")
-
-        out.table {
-            headers("Profile id (system-id @ backend-uri)", "Active", "Secret")
+        out.table(caption = "Profiles") {
+            headers("Profile id (system-id @ backend-uri)", "Active", "Push API", "Secret (v2)", "API client (v3)")
 
             for (profileId in configurationHandle.profileIds) {
                 val profile = configurationHandle.requireProfile(profileId)
@@ -31,7 +29,13 @@ class ListProfilesCommand(
                     "No"
                 }
 
-                row(profile.id, activeText, profile.apiSecret)
+                row(
+                    profile.id,
+                    activeText,
+                    profile.apiVersions.joinToString(", ") { version -> version.label },
+                    profile.apiSecret ?: "-",
+                    profile.clientId ?: "-"
+                )
             }
         }
     }

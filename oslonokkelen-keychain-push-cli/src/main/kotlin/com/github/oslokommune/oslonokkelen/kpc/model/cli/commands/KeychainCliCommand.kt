@@ -14,19 +14,25 @@ class KeychainCliCommand : CliktCommand(
         |In order to use this tool you need a few things from Oslonøkkelen: 
         | ```
         |  - A system id
-        |  - An api secret
-        |  - Uri to the api 
+        |  - For push API v2: an api secret
+        |  - For push API v3: an API client id and secret
+        |  - Uri to the api
         | ```
         |
         | Once you have this information you can configure a profile. You can configure multiple
-        | profiles for different environments (prod, test, local..).  
+        | profiles for different environments (prod, test, local..).
         | ```
-        | keychain-pusher config add 
+        | keychain-pusher config add
         |     --backend-uri <https://....> \
         |     --grpc-uri <https://....> \
         |     --system-id <your-system-id> \
-        |     --api-secret <your-secret> 
+        |     --api-secret <your-secret> \
+        |     --client-id <your-api-client-id> \
+        |     --client-secret <your-api-client-secret>
         | ```
+        |
+        | Commands use push API v3 when the profile has an API client, and v2 when it doesn't.
+        | Give --api v2 or --api v3 to choose.
         """.trimMargin()
     }
 

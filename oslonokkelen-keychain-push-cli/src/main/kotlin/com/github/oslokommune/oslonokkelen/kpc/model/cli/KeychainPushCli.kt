@@ -1,18 +1,22 @@
 package com.github.oslokommune.oslonokkelen.kpc.model.cli
 
+import com.github.ajalt.clikt.completion.CompletionCommand
 import com.github.ajalt.clikt.core.main
 import com.github.ajalt.clikt.core.subcommands
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliOutput
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliService
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.KeychainCliCommand
-import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.autocomplete.AutocompleteCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.AddProfileCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.ConfigCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.CurrentProfileCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.ListProfilesCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.RemoveProfileCommand
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.SetApiClientCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.UseProfileCommand
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.delete.DeleteCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.describe.DescribeSystemCommand
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.lists.ListsCommand
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.show.ShowCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.sync.SyncCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.config.ConfigProvider
 import io.ktor.client.HttpClient
@@ -31,11 +35,15 @@ fun main(args: Array<String>) {
                 ListProfilesCommand(out, configurationHandle),
                 RemoveProfileCommand(configurationHandle),
                 CurrentProfileCommand(configurationHandle),
-                UseProfileCommand(configurationHandle)
+                UseProfileCommand(configurationHandle),
+                SetApiClientCommand(configurationHandle)
             ),
             DescribeSystemCommand(out, service),
             SyncCommand(out, service),
-            AutocompleteCommand(service)
+            ListsCommand(out, service),
+            ShowCommand(out, service),
+            DeleteCommand(service),
+            CompletionCommand(name = "completion")
         )
         .main(args)
 }
