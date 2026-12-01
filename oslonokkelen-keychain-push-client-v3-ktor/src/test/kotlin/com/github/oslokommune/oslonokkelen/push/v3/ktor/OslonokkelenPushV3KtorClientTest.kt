@@ -5,6 +5,7 @@ import com.github.oslokommune.oslonokkelen.push.v3.PhoneNumber
 import com.github.oslokommune.oslonokkelen.push.v3.PushList
 import com.github.oslokommune.oslonokkelen.push.v3.PushV3ClientConfig
 import com.github.oslokommune.oslonokkelen.push.v3.PushV3Exception
+import com.github.oslokommune.oslonokkelen.push.v3.SystemDescription
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -39,6 +40,51 @@ internal class OslonokkelenPushV3KtorClientTest {
         assertEquals("https://backend.example.com/api/push/v3/systems/origo-booking/lists", request.url.toString())
         assertEquals("booking-client", request.headers["X-Client-Id"])
         assertEquals("secret-of-the-booking-client", request.headers["X-Client-Secret"])
+    }
+
+    @Test
+    fun `The system is read with what each asset opens and an image of it when backend has one`() = runTest {
+        val client = clientAnswering {
+            respondJson(
+                HttpStatusCode.OK,
+                """
+                {
+                  "id": "origo-booking",
+                  "name": "Origo Booking",
+                  "assets": [
+                    {
+                      "id": "main-entrance",
+                      "opens": [{ "name": "Deichman Tøyen: Hovedinngang", "imageUri": "https://images.example.com/deichman-toyen.jpg" }]
+                    },
+                    { "id": "room-3", "opens": [{ "name": "Deichman Tøyen: Møterom 3" }] }
+                  ],
+                  "limits": { "maxMembersPerList": 100, "maxRulesPerList": 3000, "maxLinksPerList": 5 }
+                }
+                """
+            )
+        }
+
+        val description = client.describeSystem()
+
+        assertEquals(
+            SystemDescription(
+                id = "origo-booking",
+                name = "Origo Booking",
+                assets = listOf(
+                    SystemDescription.Asset(
+                        id = "main-entrance",
+                        opens = listOf(SystemDescription.Operation(name = "Deichman Tøyen: Hovedinngang", imageUri = "https://images.example.com/deichman-toyen.jpg"))
+                    ),
+                    SystemDescription.Asset(
+                        id = "room-3",
+                        opens = listOf(SystemDescription.Operation(name = "Deichman Tøyen: Møterom 3", imageUri = null))
+                    )
+                ),
+                limits = SystemDescription.Limits(maxMembersPerList = 100, maxRulesPerList = 3000, maxLinksPerList = 5)
+            ),
+            description
+        )
+        assertEquals("https://backend.example.com/api/push/v3/systems/origo-booking", requests.single().url.toString())
     }
 
     @Test

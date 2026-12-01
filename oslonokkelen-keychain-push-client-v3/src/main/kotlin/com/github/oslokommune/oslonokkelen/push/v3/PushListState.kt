@@ -87,12 +87,24 @@ data class SystemDescription(
 ) {
 
     /**
-     * @property opens What the asset opens, written as `"<place>: <door>"`.
+     * @property opens What the asset opens.
      */
     @Serializable
     data class Asset(
         val id: String,
-        val opens: List<String> = emptyList()
+        val opens: List<Operation> = emptyList()
+    )
+
+    /**
+     * Something an asset opens, like a door.
+     *
+     * @property name Written as `"<place>: <door>"`.
+     * @property imageUri An image of the door, or of the place when the door has none. Null when neither has one.
+     */
+    @Serializable
+    data class Operation(
+        val name: String,
+        val imageUri: String? = null
     )
 
     @Serializable

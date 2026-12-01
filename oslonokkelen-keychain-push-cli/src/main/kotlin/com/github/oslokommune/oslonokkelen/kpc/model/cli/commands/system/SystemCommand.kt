@@ -59,9 +59,14 @@ class SystemCommand(
 
                 if (description.assets.isNotEmpty()) {
                     out.table(caption = "Assets") {
-                        headers("Asset id", "Opens")
+                        headers("Asset id", "Opens", "Image")
                         for (asset in description.assets) {
-                            row(asset.id, asset.opens.joinToString(", "))
+                            if (asset.opens.isEmpty()) {
+                                row(asset.id, "", "")
+                            }
+                            for (operation in asset.opens) {
+                                row(asset.id, operation.name, operation.imageUri ?: "")
+                            }
                         }
                     }
                 } else {
