@@ -46,29 +46,48 @@ internal class HtmlReportTest {
                 invitedAt = Instant.parse("2026-11-30T09:00:00Z"),
                 joinedAt = Instant.parse("2026-11-30T09:05:00Z"),
                 name = "Kari <Nordmann>"
+            ),
+            PushListState.Member(
+                phoneNumber = PhoneNumber(countryCode = "47", number = "87654321"),
+                canInviteGuests = false,
+                status = PushListState.Status.INVITED,
+                code = "M4T9WB",
+                invitedAt = Instant.parse("2026-11-30T09:00:00Z")
+            )
+        ),
+        guests = listOf(
+            PushListState.Guest(
+                invitedBy = PhoneNumber(countryCode = "47", number = "12345678"),
+                joinedAt = Instant.parse("2026-11-30T18:40:00Z"),
+                name = "Ola Nordmann"
             )
         )
     )
 
-    private val report = Report(
-        system = system,
-        backendUri = "https://api.prod.citykey.oslo.systems",
-        generatedAt = Instant.parse("2026-12-01T12:00:00Z"),
-        timeZone = TimeZone.of("Europe/Oslo"),
-        lists = listOf(
-            ListReport(
-                list = list,
-                events = listOf(
-                    // 23:30 UTC is the next day in Oslo
-                    ListEvents.Event(timestamp = Instant.parse("2026-11-29T23:30:00Z"), title = "Opprettet listen"),
-                    ListEvents.Event(timestamp = Instant.parse("2026-11-30T09:00:00Z"), title = "Inviterte +47 12345678"),
-                    ListEvents.Event(timestamp = Instant.parse("2026-12-01T08:00:00Z"), title = "<b>Endret</b> listen")
+    private fun report(list: PushListState, keystudioUri: String? = null): Report {
+        return Report(
+            keystudioUri = keystudioUri,
+            system = system,
+            backendUri = "https://api.prod.citykey.oslo.systems",
+            generatedAt = Instant.parse("2026-12-01T12:00:00Z"),
+            timeZone = TimeZone.of("Europe/Oslo"),
+            lists = listOf(
+                ListReport(
+                    list = list,
+                    events = listOf(
+                        // 23:30 UTC is the next day in Oslo
+                        ListEvents.Event(timestamp = Instant.parse("2026-11-29T23:30:00Z"), title = "Opprettet listen"),
+                        ListEvents.Event(timestamp = Instant.parse("2026-11-30T09:00:00Z"), title = "Inviterte +47 12345678"),
+                        ListEvents.Event(timestamp = Instant.parse("2026-12-01T08:00:00Z"), title = "<b>Endret</b> listen")
+                    )
                 )
             )
         )
-    )
+    }
 
-    private val html = HtmlReport.render(report)
+    private val html = HtmlReport.render(report(list))
+
+    private val listRow = html.substringAfter("<tr data-href=\"#/lists/booking-4711\"").substringBefore("</tr>")
 
     @Test
     fun `Text from backend is escaped`() {
@@ -159,9 +178,90 @@ internal class HtmlReportTest {
 
     @Test
     fun `Lists show whether their rules give access when the report was made`() {
-        val row = html.substringAfter("<tr data-href=\"#/lists/booking-4711\">").substringBefore("</tr>")
+        assertThat(listRow).contains("<span class=\"pill access-upcoming\">Upcoming</span><span class=\"sub\">starts Tue 15 Dec 15:00, in 2 weeks</span>")
+    }
 
-        assertThat(row).contains("<span class=\"pill access-upcoming\">Upcoming</span>")
+    @Test
+    fun `Lists can be found by a member's phone number however it is written, and by the names of members and guests`() {
+        assertThat(listRow.substringAfter("data-search=\"").substringBefore("\""))
+            .contains("+47 12345678")
+            .contains("4712345678")
+            .contains("kari &lt;nordmann&gt;")
+            .contains("ola nordmann")
+            .contains("room-3")
+    }
+
+    @Test
+    fun `Guests are shown under the member who invited them`() {
+        val members = html.substringAfter("<table class=\"members\">").substringBefore("</table>")
+        val rows = members.substringAfter("<tbody>").split("</tr>").map { row -> row.trim() }
+
+        assertThat(rows[0]).contains("+47 12345678").contains("1 guest")
+        assertThat(rows[1]).startsWith("<tr class=\"guest-row\">").contains("their guest").contains("Ola Nordmann")
+        assertThat(rows[2]).contains("+47 87654321").contains("<span class=\"pill status-invited\">invited</span><span class=\"sub\">for 27 hours</span>")
+    }
+
+    @Test
+    fun `Codes are only shown when asked for, and can then be copied`() {
+        assertThat(html)
+            .contains("<code class=\"code\" data-code=\"M4T9WB\">••••••</code><button type=\"button\" class=\"copy-code\" title=\"Copy the code\" aria-label=\"Copy the code\" hidden></button>")
+            .doesNotContain(">M4T9WB<")
+    }
+
+    @Test
+    fun `Rules with the same from and until are shown as one time window`() {
+        val bothRooms = list.copy(
+            rules = list.rules + PushList.Rule(asset = "main-entrance", from = LocalDateTime.parse("2026-12-15T15:00"), until = LocalDateTime.parse("2026-12-15T17:00"))
+        )
+        val rules = HtmlReport.render(report(bothRooms)).substringAfter("<table class=\"rules\">").substringBefore("</table>")
+
+        assertThat(rules.split("<tr class=\"window-").size - 1).isEqualTo(1)
+        assertThat(rules)
+            .contains("Tue 15 Dec 15:00–17:00")
+            .contains("<code class=\"tag\">main-entrance</code> Tøyen bibliotek: Hovedinngang")
+            .contains("<code class=\"tag\">room-3</code> Tøyen bibliotek: Møterom 3")
+    }
+
+    @Test
+    fun `What needs attention is shown first, and on the list it is about`() {
+        val sauna = list.copy(rules = listOf(PushList.Rule(asset = "unused", from = LocalDateTime.parse("2026-12-15T15:00"), until = LocalDateTime.parse("2026-12-15T17:00"))))
+        val withProblem = HtmlReport.render(report(sauna))
+
+        assertThat(html.substringAfter("<section class=\"attention\">").substringBefore("</section>")).contains("class=\"all-good\"")
+        assertThat(withProblem.substringAfter("<section class=\"attention\">").substringBefore("</section>"))
+            .contains("<li class=\"finding is-problem\">")
+            .contains("Rules for &#39;unused&#39;, which opens nothing")
+            .contains("href=\"#/lists/booking-4711\"")
+        assertThat(withProblem.substringAfter("data-list=\"booking-4711\"").substringBefore("<div class=\"summary\">")).contains("<li class=\"finding is-problem\">")
+    }
+
+    @Test
+    fun `A list says when it gives access and when backend removes it`() {
+        val life = html.substringAfter("<ol class=\"life\">").substringBefore("</ol>")
+
+        assertThat(life)
+            .contains("<li class=\"done\"><span>First invitation</span><span class=\"life-time\">Mon 30 Nov 10:00</span></li>")
+            .contains("<li><span>Access starts</span><span class=\"life-time\">Tue 15 Dec 15:00</span></li>")
+            .contains("<li><span>Access ends</span><span class=\"life-time\">Tue 15 Dec 17:00</span></li>")
+            .contains("<li><span>Removed</span><span class=\"life-time\">around Thu 14 Jan 2027</span></li>")
+    }
+
+    @Test
+    fun `The system and the list link to their pages in Keystudio when the report knows where it is`() {
+        val linked = HtmlReport.render(report(list, keystudioUri = "https://keystudio.test/"))
+
+        assertThat(linked)
+            .contains("<a class=\"keystudio\" href=\"https://keystudio.test/kontrollpanel/tredjepart/booking-system\" target=\"_blank\" rel=\"noopener\" title=\"Open the system in Keystudio\"><code>booking-system</code></a>")
+            .contains("href=\"https://keystudio.test/tilgangslister/booking/booking-system_booking-4711\" target=\"_blank\" rel=\"noopener\">Open in Keystudio</a>")
+            .contains("href=\"https://keystudio.test/tilgangslister/booking/booking-system_booking-4711/tilgangskontroll\"")
+            .contains("href=\"https://keystudio.test/tilgangslister/booking/booking-system_booking-4711/auditlog\"")
+        assertThat(html).doesNotContain("Keystudio</a>").doesNotContain("class=\"keystudio")
+    }
+
+    @Test
+    fun `Keystudio is known for a backend in prod, and not for other environments`() {
+        assertThat(KeystudioLinks.forBackend("https://api.prod.citykey.oslo.systems")).isEqualTo("https://admin.xn--oslonkkelen-kgb.no")
+        assertThat(KeystudioLinks.forBackend("https://citykey-backend:10010")).isNull()
     }
 
     @Test

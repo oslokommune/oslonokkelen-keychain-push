@@ -17,13 +17,16 @@ import kotlin.time.Instant
  *
  * @property timeZone Event times are shown, and placed in the calendar, in this zone.
  * @property lists Sorted by id.
+ * @property keystudioUri Where Keystudio is, for links to the system and its lists there. Null for a report without
+ * them.
  */
 class Report(
     val system: SystemDescription,
     val backendUri: String,
     val generatedAt: Instant,
     val timeZone: TimeZone,
-    val lists: List<ListReport>
+    val lists: List<ListReport>,
+    val keystudioUri: String? = null
 )
 
 /**
@@ -43,7 +46,12 @@ private const val PARALLEL_LIST_REQUESTS = 8
  * The system, every list and the events of each. A list deleted between reading the index and reading the list is
  * left out.
  */
-internal suspend fun OslonokkelenPushV3Client.fetchReport(backendUri: String, generatedAt: Instant, timeZone: TimeZone): Report = coroutineScope {
+internal suspend fun OslonokkelenPushV3Client.fetchReport(
+    backendUri: String,
+    generatedAt: Instant,
+    timeZone: TimeZone,
+    keystudioUri: String?
+): Report = coroutineScope {
     val system = async { describeSystem() }
     val index = listLists()
     val permits = Semaphore(PARALLEL_LIST_REQUESTS)
@@ -59,7 +67,8 @@ internal suspend fun OslonokkelenPushV3Client.fetchReport(backendUri: String, ge
         backendUri = backendUri,
         generatedAt = generatedAt,
         timeZone = timeZone,
-        lists = lists
+        lists = lists,
+        keystudioUri = keystudioUri
     )
 }
 

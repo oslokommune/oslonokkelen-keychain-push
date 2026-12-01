@@ -29,19 +29,29 @@ class ReportCommand(
         completionCandidates = CompletionCandidates.Path
     )
 
+    private val keystudioUri by option(
+        "--keystudio-uri",
+        help = "Where Keystudio is, for links from the report to the system and its lists there. Defaults to ${KeystudioLinks.PROD} for a profile in prod. A report of another environment has no links without it."
+    )
+
     override fun help(context: Context): String {
-        return "Write an html report of your system: its assets and what each opens, its lists, and each list's events and rules in a calendar with an event timeline (push API v3 only)"
+        return "Write an html report of your system: what needs attention, the lists with who has joined and when they give access, each list's members, guests, rules and events, and the assets with what each opens (push API v3 only)"
     }
 
     override fun run() {
         val session = cliService.activeSession(Configuration.ApiVersion.V3)
+        val keystudio = keystudioUri ?: KeystudioLinks.forBackend(session.profile.backendUri)
+        if (keystudio != null && !keystudio.startsWith("https://") && !keystudio.startsWith("http://")) {
+            throw CliException("--keystudio-uri has to start with https:// or http://, like ${KeystudioLinks.PROD}")
+        }
         out.debug("Reading system and lists from ${session.profile.backendUri}")
 
         val report = session.withV3Client { pushClient ->
             pushClient.fetchReport(
                 backendUri = session.profile.backendUri,
                 generatedAt = Clock.System.now(),
-                timeZone = TimeZone.of(REPORT_TIME_ZONE)
+                timeZone = TimeZone.of(REPORT_TIME_ZONE),
+                keystudioUri = keystudio
             )
         }
 
@@ -56,7 +66,10 @@ class ReportCommand(
         }
 
         echo("Wrote $path (${report.system.assets.size} assets, ${report.lists.size} lists)")
-        echo("The report has the members' phone numbers and names, so keep it to yourself.")
+        echo("The report has the members' phone numbers, names and codes, so keep it to yourself.")
+        if (keystudio == null) {
+            echo("It has no links to Keystudio: give --keystudio-uri for another environment than prod.")
+        }
     }
 
     private companion object {

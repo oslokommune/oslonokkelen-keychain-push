@@ -17,7 +17,6 @@ import kotlinx.datetime.format.Padding
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
-import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration
 import kotlin.time.Instant
@@ -26,9 +25,12 @@ import kotlin.time.Instant
  * Renders a [Report] as one html file that needs nothing else, apart from the operations' images, which are linked
  * from where backend has them.
  *
- * The overview shows the assets and the lists. Each list has its own view, shown by a small script when the address
- * ends with `#/lists/<id>`, with a month calendar of its events and the days its rules give access, above a timeline
- * of the events grouped by day. Clicking a day in the calendar shows only that day in the timeline.
+ * The overview starts with what needs attention, followed by the lists, with the ones giving access now first, and
+ * the assets. Each list has its own view, shown by a small script when the address ends with `#/lists/<id>`. It
+ * answers who is on the list, where they get in and when, and then shows the members with their guests, the rules,
+ * and a month calendar above a timeline of the list's events.
+ *
+ * With [Report.keystudioUri], the system and each list link to their pages in Keystudio, see [KeystudioLinks].
  */
 internal object HtmlReport {
 
@@ -74,6 +76,14 @@ internal object HtmlReport {
         year()
     }
 
+    private val shortDateFormat = LocalDate.Format {
+        dayOfWeek(DayOfWeekNames.ENGLISH_ABBREVIATED)
+        chars(" ")
+        day(padding = Padding.NONE)
+        chars(" ")
+        monthName(MonthNames.ENGLISH_ABBREVIATED)
+    }
+
     private val weekdays = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 
     /**
@@ -82,79 +92,357 @@ internal object HtmlReport {
      */
     private const val CALENDAR_RULE_YEARS = 1
 
-    fun render(report: Report): String {
-        val listsByAsset = report.lists
-            .flatMap { listReport -> listReport.list.rules.map { rule -> rule.asset to listReport.list.id } }
-            .groupBy({ (asset, _) -> asset }, { (_, listId) -> listId })
-            .mapValues { (_, listIds) -> listIds.distinct() }
+    /** The overview shows this many findings, and the lists can be filtered for the rest. */
+    private const val OVERVIEW_FINDINGS = 8
 
-        val now = report.generatedAt.toLocalDateTime(report.timeZone)
+    /** An asset links to this many of its lists, and to a filter of the lists for the rest. */
+    private const val ASSET_LIST_LINKS = 5
+
+    /** A row in the lists names this many of the list's assets. */
+    private const val ROW_ASSETS = 3
+
+    /** A list's summary shows this many of the doors it opens. */
+    private const val SUMMARY_DOORS = 4
+
+    private const val CODE_MASK = "••••••"
+
+    // The schemes backend allows for a list's links
+    private val SAFE_LINK_SCHEMES = listOf("https://", "tel:", "mailto:")
+
+    private const val NONE = "<span class=\"muted\">-</span>"
+
+    fun render(report: Report): String {
+        val insight = ReportInsight(report)
+        val keystudio = report.keystudioUri?.let { baseUri -> KeystudioLinks(baseUri) }
 
         return buildString {
             append("<!doctype html>\n<html lang=\"en\">\n<head>\n")
             append("<meta charset=\"utf-8\">\n")
             append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
             append("<title>").append(escape(report.system.name)).append(" – keychain report</title>\n")
-            append("<style>").append(STYLE).append("</style>\n")
+            append("<style>").append(REPORT_STYLE).append("</style>\n")
             append("</head>\n<body>\n")
 
-            pageHeader(report, now)
+            pageHeader(report)
 
             append("<main>\n")
             append("<div id=\"overview\">\n")
-            lists(report, now)
-            assets(report.system.assets, listsByAsset)
+            systemDetails(report, keystudio)
+            stats(report, insight)
+            attention(insight)
+            lists(report, insight)
+            assets(report.system, insight, keystudio)
             append("</div>\n")
 
-            for (listReport in report.lists) {
-                listView(listReport, report, now)
+            for (listInsight in insight.lists) {
+                listView(listInsight, report, keystudio)
             }
             append("</main>\n")
 
-            append("<script>").append(SCRIPT).append("</script>\n")
+            pageFooter(report)
+
+            append("<script>").append(REPORT_SCRIPT).append("</script>\n")
             append("</body>\n</html>\n")
         }
     }
 
-    private fun StringBuilder.pageHeader(report: Report, now: LocalDateTime) {
-        val lists = report.lists.map { listReport -> listReport.list }
-        val members = lists.flatMap { list -> list.members }
-        val joined = members.count { member -> member.status == PushListState.Status.JOINED }
-        val active = lists.count { list -> AccessState.of(list.rules, now) == AccessState.ACTIVE }
-        val events = report.lists.sumOf { listReport -> listReport.events.size }
-
+    private fun StringBuilder.pageHeader(report: Report) {
         append("<header class=\"page-header\">\n")
         append("<p class=\"eyebrow\">Keychain push report</p>\n")
         append("<h1>").append(escape(report.system.name)).append("</h1>\n")
-        append("<dl class=\"meta\">")
-        meta("System", "<code>${escape(report.system.id)}</code>")
-        meta("Backend", escape(report.backendUri))
-        meta("Generated", "${formatInstant(report.generatedAt, report.timeZone)} (${escape(report.timeZone.id)})")
-        meta("Limits", "${report.system.limits.maxMembersPerList} members, ${report.system.limits.maxRulesPerList} rules, ${report.system.limits.maxLinksPerList} links per list")
-        append("</dl>\n")
-
-        append("<div class=\"stats\">")
-        stat("Lists", lists.size, "$active active now")
-        stat("Members", members.size, "$joined joined")
-        stat("Events", events, "kept for a year")
-        stat("Assets", report.system.assets.size, "${report.system.assets.sumOf { asset -> asset.opens.size }} doors")
-        append("</div>\n")
         append("</header>\n")
+    }
+
+    /**
+     * Which system the report is of and when it was made. Only on the overview: a list has no use for it.
+     */
+    private fun StringBuilder.systemDetails(report: Report, keystudio: KeystudioLinks?) {
+        val limits = report.system.limits
+        val generated = report.generatedAt.toLocalDateTime(report.timeZone)
+
+        append("<dl class=\"meta\">")
+
+        val systemId = "<code>${escape(report.system.id)}</code>"
+        meta("System", if (keystudio != null) keystudioLink(keystudio.system(report.system.id), systemId, title = "Open the system in Keystudio") else systemId)
+        // Without the scheme, which says nothing as long as it is https
+        meta("Backend", "<span title=\"${escape(report.backendUri)}\">${escape(report.backendUri.removePrefix("https://"))}</span>")
+        meta(
+            "Generated",
+            "<time datetime=\"${report.generatedAt}\" title=\"${secondsFormat.format(generated)}\">${shortDateFormat.format(generated.date)} ${generated.year}, ${timeFormat.format(generated.time)}</time>" +
+                " <span class=\"unit\">${escape(report.timeZone.id)}</span>"
+        )
+        meta("Limits per list", "${limit(limits.maxMembersPerList, "members")} ${limit(limits.maxRulesPerList, "rules")} ${limit(limits.maxLinksPerList, "links")}")
+        append("</dl>\n")
+    }
+
+    private fun limit(size: Int, things: String): String {
+        return "<span class=\"limit\">$size <span class=\"unit\">$things</span></span>"
     }
 
     private fun StringBuilder.meta(term: String, html: String) {
         append("<div><dt>").append(term).append("</dt><dd>").append(html).append("</dd></div>")
     }
 
-    private fun StringBuilder.stat(label: String, value: Int, detail: String) {
-        append("<div class=\"stat\"><span class=\"stat-label\">").append(label).append("</span>")
-        append("<span class=\"stat-value\">").append(value).append("</span>")
-        append("<span class=\"stat-detail\">").append(escape(detail)).append("</span></div>")
+    private fun StringBuilder.pageFooter(report: Report) {
+        append("<footer class=\"page-footer\">\n")
+        append("<p><strong>Times.</strong> A rule's from and until are the local time where the door is, exactly as they were pushed. ")
+        append("Invitations, joins and events are moments, shown on the clock in ").append(escape(report.timeZone.id)).append(".</p>\n")
+        append("<p><strong>Keep this file to yourself.</strong> It has the members' phone numbers, names and codes, and whoever enters a code in the app joins the list.</p>\n")
+        append("</footer>\n")
     }
 
-    private fun StringBuilder.assets(assets: List<SystemDescription.Asset>, listsByAsset: Map<String, List<String>>) {
-        append("<section>\n")
+    private fun StringBuilder.stats(report: Report, insight: ReportInsight) {
+        val lists = insight.lists
+        val active = lists.count { list -> list.state == AccessState.ACTIVE }
+        val upcoming = lists.count { list -> list.state == AccessState.UPCOMING }
+        val ended = lists.size - active - upcoming
+
+        val members = lists.sumOf { list -> list.list.members.size }
+        val joined = lists.sumOf { list -> list.joined.size }
+        val waiting = lists.sumOf { list -> list.waiting.size }
+
+        val guests = lists.sumOf { list -> list.list.guests.size }
+        val hosts = lists.sumOf { list -> list.guestsByMember.size }
+        val mayInvite = lists.sumOf { list -> list.list.members.count { member -> member.canInviteGuests } }
+
+        val assets = report.system.assets
+        val doors = assets.sumOf { asset -> asset.opens.size }
+        val doorless = assets.count { asset -> asset.opens.isEmpty() }
+
+        append("<div class=\"stats\">\n")
+
+        append("<div class=\"stat\"><span class=\"stat-label\">Lists</span><span class=\"stat-value\">").append(lists.size).append("</span>")
+        bar("seg-active" to active, "seg-upcoming" to upcoming, "seg-ended" to ended)
+        append("<span class=\"stat-detail\">")
+        key("seg-active", "$active active now")
+        key("seg-upcoming", "$upcoming upcoming")
+        key("seg-ended", "$ended ended")
+        append("</span></div>\n")
+
+        append("<div class=\"stat\"><span class=\"stat-label\">Members</span><span class=\"stat-value\">").append(members).append("</span>")
+        bar("seg-joined" to joined, "seg-waiting" to waiting, "seg-ended" to members - joined - waiting)
+        append("<span class=\"stat-detail\">")
+        key("seg-joined", "$joined joined")
+        key("seg-waiting", "$waiting not yet")
+        append("</span></div>\n")
+
+        append("<div class=\"stat\"><span class=\"stat-label\">Guests</span><span class=\"stat-value\">").append(guests).append("</span>")
+        append("<span class=\"stat-detail\">")
+        append(if (guests == 0) "nobody has invited any" else "invited by ${count(hosts, "member")}")
+        append("<br>").append(count(mayInvite, "member")).append(" may invite</span></div>\n")
+
+        append("<div class=\"stat\"><span class=\"stat-label\">Doors</span><span class=\"stat-value\">").append(doors).append("</span>")
+        append("<span class=\"stat-detail\">through ").append(count(assets.size, "asset"))
+        if (doorless > 0) {
+            append("<br>").append(doorless).append(if (doorless == 1) " asset opens nothing" else " assets open nothing")
+        }
+        append("</span></div>\n")
+
+        append("</div>\n")
+    }
+
+    /**
+     * A bar split by the sizes of its segments. The numbers are in the text next to it.
+     */
+    private fun StringBuilder.bar(vararg segments: Pair<String, Int>) {
+        append("<span class=\"bar\" aria-hidden=\"true\">")
+        for ((cssClass, size) in segments) {
+            if (size > 0) {
+                append("<i class=\"").append(cssClass).append("\" style=\"flex-grow:").append(size).append("\"></i>")
+            }
+        }
+        append("</span>")
+    }
+
+    private fun StringBuilder.key(cssClass: String, text: String) {
+        append("<span class=\"key ").append(cssClass).append("\">").append(escape(text)).append("</span>")
+    }
+
+    private fun StringBuilder.attention(insight: ReportInsight) {
+        append("<section class=\"attention\">\n")
+        sectionHeading("Needs attention", insight.findings.size)
+
+        if (insight.findings.isEmpty()) {
+            append("<p class=\"all-good\">Nothing. Everyone has joined the lists that give access now or within a day, every rule opens a door, and no list is near a limit.</p>\n")
+        } else {
+            val titles = insight.lists.associate { list -> list.list.id to list.list.title }
+            append("<ul class=\"findings\">\n")
+            for (finding in insight.findings.take(OVERVIEW_FINDINGS)) {
+                finding(finding, listTitle = titles[finding.listId])
+            }
+            append("</ul>\n")
+
+            val more = insight.findings.size - OVERVIEW_FINDINGS
+            if (more > 0) {
+                append("<p class=\"note\">And ").append(more).append(" more. <a href=\"#lists\" data-state-link=\"attention\">Show the lists that need attention</a></p>\n")
+            }
+        }
+        append("</section>\n")
+    }
+
+    /**
+     * @param listTitle Says which list the finding is about, for where that isn't given.
+     */
+    private fun StringBuilder.finding(finding: Finding, listTitle: String?) {
+        append("<li class=\"finding ").append(finding.severity.cssName).append("\">")
+        append("<span class=\"severity\" title=\"").append(finding.severity.label).append("\">").append(if (finding.severity == Finding.Severity.NOTE) "i" else "!").append("</span>")
+        append("<div><p class=\"finding-title\"><strong>").append(escape(finding.title)).append("</strong>")
+        if (listTitle != null) {
+            append(" <span class=\"muted\">in</span> <a href=\"#/lists/").append(escape(finding.listId)).append("\">").append(escape(listTitle)).append("</a> <code class=\"muted\">").append(escape(finding.listId)).append("</code>")
+        }
+        append("</p><p class=\"finding-detail\">").append(escape(finding.detail)).append("</p></div></li>\n")
+    }
+
+    private fun StringBuilder.lists(report: Report, insight: ReportInsight) {
+        append("<section id=\"lists\">\n")
+        sectionHeading("Lists", insight.lists.size)
+
+        if (insight.lists.isEmpty()) {
+            append("<p class=\"empty\">The system has no lists.</p>\n</section>\n")
+            return
+        }
+
+        append("<div class=\"toolbar\">")
+        append("<input type=\"search\" id=\"list-filter\" placeholder=\"Filter by title, list id, asset, phone number or name\" aria-label=\"Filter the lists\">")
+        append("<div class=\"filters\" role=\"group\" aria-label=\"Show\">")
+        stateFilter("all", "All", insight.lists.size, pressed = true)
+        for (state in AccessState.entries) {
+            val size = insight.lists.count { list -> list.state == state }
+            if (size > 0) {
+                stateFilter(state.cssName, state.label, size)
+            }
+        }
+        val needAttention = insight.lists.count { list -> list.findings.isNotEmpty() }
+        if (needAttention > 0) {
+            stateFilter("attention", "Needs attention", needAttention)
+        }
+        append("</div></div>\n")
+
+        append("<div class=\"table-wrap\"><table class=\"lists\">\n")
+        append("<thead><tr><th>List</th><th>Access</th><th>Opens</th><th>Members</th><th class=\"num\">Version</th><th>Last event</th></tr></thead>\n<tbody>\n")
+        for (list in insight.lists) {
+            listRow(list, report.timeZone)
+        }
+        append("</tbody></table></div>\n")
+        append("<p class=\"empty no-match\" hidden>No list matches.</p>\n")
+        append("</section>\n")
+    }
+
+    private fun StringBuilder.stateFilter(
+        state: String,
+        label: String,
+        size: Int,
+        pressed: Boolean = false
+    ) {
+        append("<button type=\"button\" class=\"filter\" data-state-filter=\"").append(state).append("\" aria-pressed=\"").append(pressed).append("\">")
+        append(label).append(" <span class=\"count\">").append(size).append("</span></button>")
+    }
+
+    private fun StringBuilder.listRow(insight: ListInsight, timeZone: TimeZone) {
+        val list = insight.list
+
+        append("<tr data-href=\"#/lists/").append(escape(list.id)).append("\"")
+        append(" data-state=\"").append(insight.state.cssName).append("\"")
+        append(" data-attention=\"").append(if (insight.findings.isEmpty()) 0 else 1).append("\"")
+        append(" data-search=\"").append(escape(searchText(list))).append("\">")
+
+        append("<td><span class=\"list-name\"><span>").append(listLink(list.id, escape(list.title)))
+        val worst = insight.findings.firstOrNull()
+        if (worst != null) {
+            val summary = insight.findings.joinToString(". ") { finding -> finding.title }
+            append("&nbsp;<span class=\"flag ").append(worst.severity.cssName).append("\" title=\"").append(escape(summary)).append("\">")
+            append(if (worst.severity == Finding.Severity.NOTE) "i" else "!").append("</span>")
+        }
+        append("</span><code class=\"muted\">").append(escape(list.id)).append("</code></span></td>")
+
+        append("<td>").append(statePill(insight.state))
+        val detail = accessDetail(insight)
+        if (detail != null) {
+            append("<span class=\"sub\">").append(detail).append("</span>")
+        }
+        append("</td>")
+
+        val assets = list.rules.map { rule -> rule.asset }.distinct()
+        append("<td>")
+        if (assets.isEmpty()) {
+            append(NONE)
+        } else {
+            append(assets.take(ROW_ASSETS).joinToString(" ") { asset -> "<code class=\"tag\">${escape(asset)}</code>" })
+            if (assets.size > ROW_ASSETS) {
+                append(" <span class=\"muted nowrap\">+").append(assets.size - ROW_ASSETS).append("</span>")
+            }
+        }
+        append("</td>")
+
+        append("<td class=\"members-cell\">")
+        if (list.members.isEmpty()) {
+            append(NONE)
+        } else {
+            append("<span class=\"nowrap\">").append(insight.joined.size).append(" of ").append(list.members.size).append(" joined</span>")
+            bar("seg-joined" to insight.joined.size, "seg-waiting" to insight.waiting.size, "seg-ended" to list.members.size - insight.joined.size - insight.waiting.size)
+            if (list.guests.isNotEmpty()) {
+                append("<span class=\"sub\">").append(count(list.guests.size, "guest")).append("</span>")
+            }
+        }
+        append("</td>")
+
+        append("<td class=\"num\">").append(list.version).append("</td>")
+
+        val lastEvent = insight.events.lastOrNull()
+        append("<td class=\"last-event\">")
+        if (lastEvent == null) {
+            append(NONE)
+        } else {
+            append("<span class=\"nowrap\">").append(instant(lastEvent.timestamp, timeZone)).append("</span>")
+            append("<span class=\"sub\">").append(escape(lastEvent.title)).append("</span>")
+        }
+        append("</td>")
+        append("</tr>\n")
+    }
+
+    /**
+     * What the lists are filtered on: everything someone looking for a list, a door or a person might type.
+     */
+    private fun searchText(list: PushListState): String {
+        return buildList {
+            add(list.id)
+            add(list.title)
+            addAll(list.rules.map { rule -> rule.asset }.distinct())
+            for (member in list.members) {
+                add(member.phoneNumber.toString())
+                add(member.phoneNumber.countryCode + member.phoneNumber.number)
+                member.name?.let { name -> add(name) }
+            }
+            addAll(list.guests.map { guest -> guest.name })
+        }.joinToString(" | ").lowercase()
+    }
+
+    /**
+     * When the list's access changes next, or what has become of it.
+     */
+    private fun accessDetail(insight: ListInsight): String? {
+        val now = insight.now
+        return when (insight.state) {
+            AccessState.ACTIVE -> insight.runningUntil?.let { until -> "until ${moment(until, now)}" }
+            AccessState.UPCOMING -> insight.nextFrom?.let { from -> "starts ${moment(from, now)}, ${relative(insight.timeUntil(from))}" }
+            AccessState.ENDED -> insight.lastUntil?.let { until ->
+                "ended ${moment(until, now)}" + insight.removedAround?.let { removed -> ", removed around ${day(removed, now)}" }.orEmpty()
+            }
+
+            AccessState.NO_RULES -> null
+        }
+    }
+
+    private fun StringBuilder.assets(system: SystemDescription, insight: ReportInsight, keystudio: KeystudioLinks?) {
+        val assets = system.assets
+
+        append("<section id=\"assets\">\n")
+        append("<div class=\"section-head\">")
         sectionHeading("Assets", assets.size)
+        if (keystudio != null) {
+            append(keystudioLink(keystudio.system(system.id), "Asset mapping in Keystudio"))
+        }
+        append("</div>\n")
 
         if (assets.isEmpty()) {
             append("<p class=\"empty\">The system has no assets.</p>\n")
@@ -165,7 +453,7 @@ internal object HtmlReport {
                 append("<h3><code>").append(escape(asset.id)).append("</code></h3>\n")
 
                 if (asset.opens.isEmpty()) {
-                    append("<p class=\"empty\">Opens nothing</p>\n")
+                    append("<p class=\"opens-nothing\">Opens nothing. It isn't mapped to a door in Oslonøkkelen.</p>\n")
                 } else {
                     append("<ul class=\"operations\">\n")
                     for (operation in asset.opens) {
@@ -174,20 +462,49 @@ internal object HtmlReport {
                     append("</ul>\n")
                 }
 
-                val listIds = listsByAsset[asset.id].orEmpty()
-                append("<p class=\"used-by\">")
-                if (listIds.isEmpty()) {
-                    append("Not used by any list")
-                } else {
-                    append("Used by ")
-                    append(listIds.joinToString(" ") { listId -> listLink(listId, cssClass = "chip") })
-                }
-                append("</p>\n")
+                assetUse(asset, insight.listsByAsset[asset.id].orEmpty(), insight.now)
                 append("</article>\n")
             }
             append("</div>\n")
         }
         append("</section>\n")
+    }
+
+    /**
+     * Whether the asset is open to someone now and when it is next, and the lists that have rules for it.
+     */
+    private fun StringBuilder.assetUse(asset: SystemDescription.Asset, lists: List<ListInsight>, now: LocalDateTime) {
+        val assetId = asset.id
+
+        append("<div class=\"asset-use\">")
+        if (lists.isEmpty()) {
+            append("<p class=\"muted\">Not used by any list</p></div>\n")
+            return
+        }
+
+        // An asset that opens nothing isn't open to anyone, whatever the rules say
+        if (asset.opens.isNotEmpty()) {
+            val rules = lists.flatMap { list -> list.list.rules.filter { rule -> rule.asset == assetId } }
+            val openThrough = lists.count { list -> list.list.rules.any { rule -> rule.asset == assetId && rule.isRunning(now) } }
+            val next = rules.filter { rule -> rule.from > now }.minOfOrNull { rule -> rule.from }
+
+            append("<p>")
+            if (openThrough > 0) {
+                append("<span class=\"key seg-active\">Open now through ").append(count(openThrough, "list")).append("</span>")
+            } else if (next != null) {
+                append("<span class=\"key seg-upcoming\">Next access ").append(moment(next, now)).append("</span>")
+            } else {
+                append("<span class=\"key seg-ended\">No access now or ahead</span>")
+            }
+            append("</p>")
+        }
+
+        append("<p class=\"used-by\">Used by ")
+        append(lists.take(ASSET_LIST_LINKS).joinToString(" ") { list -> listLink(list.list.id, "<code>${escape(list.list.id)}</code>", cssClass = "chip") })
+        if (lists.size > ASSET_LIST_LINKS) {
+            append(" <a href=\"#lists\" data-list-filter=\"").append(escape(assetId)).append("\">and ").append(lists.size - ASSET_LIST_LINKS).append(" more</a>")
+        }
+        append("</p></div>\n")
     }
 
     private fun StringBuilder.operation(operation: SystemDescription.Operation) {
@@ -202,7 +519,7 @@ internal object HtmlReport {
             append("<img src=\"").append(escape(imageUri)).append("\" alt=\"").append(escape(operation.name)).append("\" loading=\"lazy\">")
             append("</a>")
         } else {
-            append("<span class=\"thumb none\" aria-hidden=\"true\">No image</span>")
+            append("<span class=\"thumb none\" aria-hidden=\"true\"></span>")
         }
         append("<span class=\"operation-name\"><strong>").append(escape(door)).append("</strong>")
         if (place.isNotEmpty()) {
@@ -211,49 +528,23 @@ internal object HtmlReport {
         append("</span></li>\n")
     }
 
-    private fun StringBuilder.lists(report: Report, now: LocalDateTime) {
-        append("<section>\n")
-        sectionHeading("Lists", report.lists.size)
-
-        if (report.lists.isEmpty()) {
-            append("<p class=\"empty\">The system has no lists.</p>\n")
-        } else {
-            append("<div class=\"table-wrap\"><table class=\"lists\">\n")
-            append("<thead><tr><th>List</th><th>Access</th><th>Period</th><th class=\"num\">Members</th><th class=\"num\">Rules</th><th class=\"num\">Events</th><th>Last event</th></tr></thead>\n<tbody>\n")
-            for (listReport in report.lists) {
-                val list = listReport.list
-                val joined = list.members.count { member -> member.status == PushListState.Status.JOINED }
-
-                append("<tr data-href=\"#/lists/").append(escape(list.id)).append("\">")
-                append("<td><span class=\"list-name\">").append(listLink(list.id)).append("<span>").append(escape(list.title)).append("</span></span></td>")
-                append("<td>").append(AccessState.of(list.rules, now).pill()).append("</td>")
-                append("<td class=\"nowrap\">").append(period(list.rules)).append("</td>")
-                append("<td class=\"num\">").append(list.members.size).append("<span class=\"sub\">").append(joined).append(" joined")
-                if (list.guests.isNotEmpty()) {
-                    append(", ").append(list.guests.size).append(if (list.guests.size == 1) " guest" else " guests")
-                }
-                append("</span></td>")
-                append("<td class=\"num\">").append(list.rules.size).append("</td>")
-                append("<td class=\"num\">").append(listReport.events.size).append("</td>")
-                append("<td class=\"nowrap\">").append(listReport.events.lastOrNull()?.let { event -> formatInstant(event.timestamp, report.timeZone) } ?: "<span class=\"muted\">-</span>").append("</td>")
-                append("</tr>\n")
-            }
-            append("</tbody></table></div>\n")
-        }
-        append("</section>\n")
-    }
-
-    private fun StringBuilder.listView(listReport: ListReport, report: Report, now: LocalDateTime) {
-        val list = listReport.list
-        val operationsByAsset = report.system.assets.associate { asset -> asset.id to asset.opens }
+    private fun StringBuilder.listView(insight: ListInsight, report: Report, keystudio: KeystudioLinks?) {
+        val list = insight.list
+        val limits = report.system.limits
+        val assetsById = report.system.assets.associateBy { asset -> asset.id }
 
         append("<section class=\"list-view\" data-list=\"").append(escape(list.id)).append("\" hidden>\n")
         append("<a class=\"back\" href=\"#\">← All lists</a>\n")
         append("<header class=\"list-header\">\n")
-        append("<h2 class=\"list-title\">").append(escape(list.title)).append(" ").append(AccessState.of(list.rules, now).pill()).append("</h2>\n")
+        append("<h2 class=\"list-title\">").append(escape(list.title)).append(" ").append(statePill(insight.state))
+        if (keystudio != null) {
+            append(keystudioLink(keystudio.list(report.system.id, list.id), "Open in Keystudio", cssClass = "keystudio button"))
+        }
+        append("</h2>\n")
         append("<p class=\"muted\"><code>").append(escape(list.id)).append("</code> · version ").append(list.version)
-        append(" · ").append(list.members.size).append(if (list.members.size == 1) " member" else " members")
-        append(" · ").append(list.rules.size).append(if (list.rules.size == 1) " rule" else " rules")
+        append(" · ").append(list.members.size).append(" of ").append(limits.maxMembersPerList).append(" members")
+        append(" · ").append(list.rules.size).append(" of ").append(limits.maxRulesPerList).append(" rules")
+        append(" · ").append(list.links.size).append(" of ").append(limits.maxLinksPerList).append(" links")
         append("</p>\n")
 
         if (list.description != null) {
@@ -269,12 +560,270 @@ internal object HtmlReport {
         }
         append("</header>\n")
 
-        val localEvents = listReport.events.map { event -> event to event.timestamp.toLocalDateTime(report.timeZone) }
-        calendar(localEvents, list.rules, now.date)
-        timeline(localEvents)
-        rules(list.rules, operationsByAsset, report.timeZone, now)
-        members(list, report.timeZone)
+        if (insight.findings.isNotEmpty()) {
+            append("<ul class=\"findings\">\n")
+            for (finding in insight.findings) {
+                finding(finding, listTitle = null)
+            }
+            append("</ul>\n")
+        }
 
+        append("<div class=\"summary\">\n")
+        who(insight, report)
+        where(insight, assetsById)
+        whenCard(insight, report.timeZone)
+        append("</div>\n")
+
+        members(insight, report, keystudio)
+        rules(insight, assetsById)
+
+        val localEvents = insight.events.map { event -> event to event.timestamp.toLocalDateTime(report.timeZone) }
+        calendar(localEvents, list.rules, insight.now.date)
+        timeline(localEvents, auditLog = keystudio?.listAuditLog(report.system.id, list.id))
+
+        append("</section>\n")
+    }
+
+    private fun StringBuilder.who(insight: ListInsight, report: Report) {
+        val list = insight.list
+        val unknown = list.members.size - insight.joined.size - insight.waiting.size
+
+        append("<div class=\"card\">\n<h3>Who</h3>\n")
+        if (list.members.isEmpty()) {
+            append("<p class=\"empty\">The list has no members.</p>\n</div>\n")
+            return
+        }
+
+        append("<p class=\"lead\">").append(insight.joined.size).append(" of ").append(count(list.members.size, "member")).append(" joined</p>\n")
+        bar("seg-joined" to insight.joined.size, "seg-waiting" to insight.waiting.size, "seg-ended" to unknown)
+
+        append("<ul class=\"facts\">\n")
+        if (insight.waiting.isNotEmpty()) {
+            val longest = report.generatedAt - insight.waiting.minOf { member -> member.invitedAt }
+            append("<li>").append(insight.waiting.size).append(if (insight.waiting.size == 1) " hasn't entered the code yet, after " else " haven't entered their code yet, the longest for ").append(length(longest)).append("</li>\n")
+        }
+        val mayInvite = list.members.count { member -> member.canInviteGuests }
+        append("<li>").append(if (mayInvite == 0) "Nobody" else count(mayInvite, "member")).append(" may invite guests</li>\n")
+        if (list.guests.isNotEmpty()) {
+            append("<li>").append(count(list.guests.size, "guest")).append(", invited by ").append(count(insight.guestsByMember.size, "member")).append("</li>\n")
+        }
+        append("</ul>\n</div>\n")
+    }
+
+    private fun StringBuilder.where(insight: ListInsight, assetsById: Map<String, SystemDescription.Asset>) {
+        val assetIds = insight.list.rules.map { rule -> rule.asset }.distinct()
+        val doors = assetIds.flatMap { assetId -> assetsById[assetId]?.opens.orEmpty() }.distinctBy { operation -> operation.name }
+        val doorless = assetIds.filter { assetId -> assetsById[assetId]?.opens.isNullOrEmpty() }
+
+        append("<div class=\"card\">\n<h3>Where</h3>\n")
+        if (assetIds.isEmpty()) {
+            append("<p class=\"empty\">No rules, so no doors.</p>\n</div>\n")
+            return
+        }
+
+        append("<p class=\"lead\">").append(count(doors.size, "door")).append(" through ").append(count(assetIds.size, "asset")).append("</p>\n")
+        if (doors.isNotEmpty()) {
+            append("<ul class=\"operations\">\n")
+            for (operation in doors.take(SUMMARY_DOORS)) {
+                operation(operation)
+            }
+            append("</ul>\n")
+        }
+        if (doors.size > SUMMARY_DOORS) {
+            append("<p class=\"note\">And ").append(doors.size - SUMMARY_DOORS).append(" more, see the rules.</p>\n")
+        }
+        for (assetId in doorless) {
+            append("<p class=\"opens-nothing\"><code>").append(escape(assetId)).append("</code> opens nothing</p>\n")
+        }
+        append("</div>\n")
+    }
+
+    /**
+     * The life of the list: invitations go out, access starts and ends, and backend removes it some weeks later.
+     */
+    private fun StringBuilder.whenCard(insight: ListInsight, timeZone: TimeZone) {
+        val now = insight.now
+        val firstFrom = insight.firstFrom
+        val lastUntil = insight.lastUntil
+        val removedAround = insight.removedAround
+
+        append("<div class=\"card\">\n<h3>When</h3>\n")
+        if (firstFrom == null || lastUntil == null || removedAround == null) {
+            append("<p class=\"empty\">No rules, so never.</p>\n</div>\n")
+            return
+        }
+
+        append("<p class=\"lead\">")
+        append(
+            when (insight.state) {
+                AccessState.ACTIVE -> "Gives access now"
+                AccessState.UPCOMING -> "Gives access ${relative(insight.timeUntil(insight.nextFrom ?: firstFrom))}"
+                else -> "Gave access until ${length(-insight.timeUntil(lastUntil))} ago"
+            }
+        )
+        append("</p>\n")
+
+        append("<ol class=\"life\">\n")
+        val firstInvitation = insight.list.members.minOfOrNull { member -> member.invitedAt }?.toLocalDateTime(timeZone)
+        if (firstInvitation != null) {
+            lifeStep("First invitation", moment(firstInvitation, now), done = true)
+        }
+        lifeStep("Access starts", moment(firstFrom, now), done = firstFrom <= now)
+
+        val nextFrom = insight.nextFrom
+        if (insight.state == AccessState.UPCOMING && nextFrom != null && nextFrom != firstFrom) {
+            lifeStep("Next access", moment(nextFrom, now), done = false)
+        }
+        val runningUntil = insight.runningUntil
+        if (runningUntil != null && runningUntil != lastUntil) {
+            lifeStep("This access ends", moment(runningUntil, now), done = false)
+        }
+
+        lifeStep(if (insight.windows.size > 1) "Last access ends" else "Access ends", moment(lastUntil, now), done = lastUntil < now)
+        lifeStep("Removed", "around ${day(removedAround, now)}", done = false)
+        append("</ol>\n</div>\n")
+    }
+
+    private fun StringBuilder.lifeStep(label: String, time: String, done: Boolean) {
+        append("<li").append(if (done) " class=\"done\"" else "").append("><span>").append(label).append("</span><span class=\"life-time\">").append(time).append("</span></li>\n")
+    }
+
+    /**
+     * The members, each followed by the guests they invited.
+     */
+    private fun StringBuilder.members(insight: ListInsight, report: Report, keystudio: KeystudioLinks?) {
+        val list = insight.list
+
+        append("<section>\n")
+        append("<div class=\"section-head\">")
+        sectionHeading("Members", list.members.size, level = 3)
+        append("<span class=\"head-actions\">")
+        if (keystudio != null) {
+            append(keystudioLink(keystudio.listMembers(report.system.id, list.id), "Keys in Keystudio"))
+        }
+        if (list.members.any { member -> member.code != null }) {
+            append("<button type=\"button\" class=\"toggle-codes\" aria-pressed=\"false\">Show codes</button>")
+        }
+        append("</span></div>\n")
+
+        if (list.members.isEmpty()) {
+            append("<p class=\"empty\">The list has no members.</p>\n</section>\n")
+            return
+        }
+
+        append("<div class=\"table-wrap\"><table class=\"members\">\n")
+        append("<thead><tr><th>Phone number</th><th>Name</th><th>Status</th><th>Guests</th><th>Code</th><th>Invited</th><th>Joined</th><th></th></tr></thead>\n<tbody>\n")
+        for (member in list.members) {
+            val guests = insight.guestsByMember[member.phoneNumber].orEmpty()
+            val status = member.status.value ?: "unknown"
+            val phoneNumber = escape(member.phoneNumber.toString())
+
+            append("<tr>")
+            append("<td class=\"nowrap\">").append(phoneNumber).append("</td>")
+            append("<td>").append(member.name?.let { name -> escape(name) } ?: NONE).append("</td>")
+            append("<td>").append(pill("status-${escape(status)}", status))
+            if (member.status == PushListState.Status.INVITED) {
+                append("<span class=\"sub\">for ").append(length(report.generatedAt - member.invitedAt)).append("</span>")
+            }
+            append("</td>")
+
+            append("<td>")
+            append(
+                when {
+                    guests.isNotEmpty() -> count(guests.size, "guest")
+                    member.canInviteGuests -> "May invite"
+                    else -> NONE
+                }
+            )
+            if (guests.isNotEmpty() && !member.canInviteGuests) {
+                append("<span class=\"sub\">may no longer invite</span>")
+            }
+            append("</td>")
+
+            append("<td class=\"nowrap\">")
+            val code = member.code
+            if (code == null) {
+                append(NONE)
+            } else {
+                append("<code class=\"code\" data-code=\"").append(escape(code)).append("\">").append(CODE_MASK).append("</code>")
+                // Shown by the script together with the code
+                append("<button type=\"button\" class=\"copy-code\" title=\"Copy the code\" aria-label=\"Copy the code\" hidden></button>")
+            }
+            append("</td>")
+            append("<td class=\"nowrap\">").append(instant(member.invitedAt, report.timeZone)).append("</td>")
+            append("<td class=\"nowrap\">").append(member.joinedAt?.let { joinedAt -> instant(joinedAt, report.timeZone) } ?: NONE).append("</td>")
+            append("<td class=\"num\"><button type=\"button\" class=\"link\" data-events-for=\"").append(phoneNumber).append("\">Events</button></td>")
+            append("</tr>\n")
+
+            for (guest in guests) {
+                guestRow(guest, invitedBy = null, report.timeZone)
+            }
+        }
+
+        // Backend only answers with guests of members on the list, so there shouldn't be any of these
+        val memberNumbers = list.members.map { member -> member.phoneNumber }.toSet()
+        for (guest in list.guests.filter { guest -> guest.invitedBy !in memberNumbers }) {
+            guestRow(guest, invitedBy = guest.invitedBy.toString(), report.timeZone)
+        }
+        append("</tbody></table></div>\n")
+        append("</section>\n")
+    }
+
+    /**
+     * @param invitedBy Only for a guest whose member isn't on the row above.
+     */
+    private fun StringBuilder.guestRow(guest: PushListState.Guest, invitedBy: String?, timeZone: TimeZone) {
+        append("<tr class=\"guest-row\">")
+        append("<td class=\"nowrap muted\">↳ ").append(if (invitedBy != null) "guest of ${escape(invitedBy)}" else "their guest").append("</td>")
+        append("<td>").append(escape(guest.name)).append("</td>")
+        append("<td>").append(pill("status-guest", "guest")).append("</td>")
+        append("<td></td><td></td><td></td>")
+        append("<td class=\"nowrap\">").append(instant(guest.joinedAt, timeZone)).append("</td>")
+        append("<td></td></tr>\n")
+    }
+
+    /**
+     * The rules as the time windows they make up, each with the assets it opens.
+     */
+    private fun StringBuilder.rules(insight: ListInsight, assetsById: Map<String, SystemDescription.Asset>) {
+        val windows = insight.windows
+
+        append("<section>\n")
+        sectionHeading("Rules", insight.list.rules.size, level = 3)
+
+        if (windows.isEmpty()) {
+            append("<p class=\"empty\">The list has no rules, so it gives access to nothing.</p>\n</section>\n")
+            return
+        }
+        if (windows.size < insight.list.rules.size) {
+            append("<p class=\"note above\">Rules with the same from and until are shown together, as ").append(count(windows.size, "time window")).append(".</p>\n")
+        }
+
+        append("<div class=\"table-wrap\"><table class=\"rules\">\n<thead><tr><th>From and until</th><th class=\"num\">Lasts</th><th>Opens</th><th></th></tr></thead>\n<tbody>\n")
+        for (window in windows) {
+            val state = AccessState.of(listOf(PushList.Rule(asset = "", from = window.from, until = window.until)), insight.now)
+
+            append("<tr class=\"window-").append(state.cssName).append("\">")
+            append("<td class=\"nowrap\" title=\"").append(window.from).append(" until ").append(window.until).append("\">").append(period(window.from, window.until, insight.now)).append("</td>")
+            append("<td class=\"num\">").append(formatDuration(insight.timeUntil(window.until) - insight.timeUntil(window.from))).append("</td>")
+            append("<td><ul class=\"window-assets\">")
+            for (assetId in window.assets) {
+                val asset = assetsById[assetId]
+                append("<li><code class=\"tag\">").append(escape(assetId)).append("</code> ")
+                append(
+                    when {
+                        asset == null -> "<span class=\"opens-nothing\">Not one of the system's assets</span>"
+                        asset.opens.isEmpty() -> "<span class=\"opens-nothing\">Opens nothing</span>"
+                        else -> escape(asset.opens.joinToString(", ") { operation -> operation.name })
+                    }
+                )
+                append("</li>")
+            }
+            append("</ul></td>")
+            append("<td>").append(statePill(state)).append("</td>")
+            append("</tr>\n")
+        }
+        append("</tbody></table></div>\n")
         append("</section>\n")
     }
 
@@ -295,7 +844,7 @@ internal object HtmlReport {
             return
         }
 
-        append("<div class=\"legend\"><span><i class=\"swatch heat\"></i>Events, darker on busy days</span><span><i class=\"swatch bar\"></i>Rules give access</span><span><i class=\"swatch today\"></i>Today</span></div>\n")
+        append("<div class=\"legend\"><span><i class=\"swatch heat\"></i>Events, darker on busy days</span><span><i class=\"swatch access-bar\"></i>Rules give access</span><span><i class=\"swatch today\"></i>Today</span><span>Click a day to see its events</span></div>\n")
 
         var month = days.min().let { first -> LocalDate(first.year, first.month, 1) }
         val lastMonth = days.max().let { last -> LocalDate(last.year, last.month, 1) }
@@ -363,15 +912,7 @@ internal object HtmlReport {
     private fun daySummary(day: LocalDate, events: Int?, access: List<String>?): String {
         return buildList {
             add(longDateFormat.format(day))
-            add(
-                if (events == null) {
-                    "no events"
-                } else if (events == 1) {
-                    "1 event"
-                } else {
-                    "$events events"
-                }
-            )
+            add(if (events == null) "no events" else count(events, "event"))
             if (access != null) {
                 add("access to ${access.joinToString("; ")}")
             }
@@ -427,11 +968,19 @@ internal object HtmlReport {
     }
 
     /**
-     * The events grouped by day, oldest first, with the quiet stretches between them called out.
+     * The events grouped by day, oldest first, with the quiet stretches between them called out. The script filters
+     * them by the day picked in the calendar and by the text typed above them.
+     *
+     * @param auditLog Where the list's audit log is in Keystudio, which is where backend has the events from.
      */
-    private fun StringBuilder.timeline(events: List<Pair<ListEvents.Event, LocalDateTime>>) {
-        append("<section>\n")
-        sectionHeading("Event timeline", events.size, level = 3)
+    private fun StringBuilder.timeline(events: List<Pair<ListEvents.Event, LocalDateTime>>, auditLog: String?) {
+        append("<section class=\"events\">\n")
+        append("<div class=\"section-head\">")
+        sectionHeading("Events", events.size, level = 3)
+        if (auditLog != null) {
+            append(keystudioLink(auditLog, "Audit log in Keystudio"))
+        }
+        append("</div>\n")
 
         if (events.isEmpty()) {
             append("<p class=\"empty\">No events. Backend keeps a list's events for a year.</p>\n")
@@ -440,9 +989,12 @@ internal object HtmlReport {
         }
 
         val allLabel = if (events.size == 1) "1 event" else "All ${events.size} events"
-        append("<div class=\"filter-bar\"><span class=\"filter-label\" data-all=\"").append(allLabel).append("\">").append(allLabel).append("</span>")
-        append("<button type=\"button\" class=\"clear-day\" hidden>Show all days</button></div>\n")
-        append("<p class=\"empty no-events\" hidden>No events this day.</p>\n")
+        append("<div class=\"card events-card\">\n")
+        append("<div class=\"filter-bar\">")
+        append("<input type=\"search\" class=\"event-filter\" placeholder=\"Filter events, like a phone number\" aria-label=\"Filter the events\">")
+        append("<span class=\"filter-label\" data-all=\"").append(allLabel).append("\">").append(allLabel).append("</span>")
+        append("<button type=\"button\" class=\"clear-filter\" hidden>Show all events</button></div>\n")
+        append("<p class=\"empty no-events\" hidden>No events to show.</p>\n")
 
         append("<ol class=\"timeline\">\n")
         var previousDay: LocalDate? = null
@@ -457,7 +1009,7 @@ internal object HtmlReport {
 
             append("<li class=\"tl-day\" data-date=\"").append(day).append("\">\n")
             append("<h4 class=\"tl-date\">").append(longDateFormat.format(day))
-            append(" <span class=\"count\">").append(if (dayEvents.size == 1) "1 event" else "${dayEvents.size} events").append("</span></h4>\n")
+            append(" <span class=\"count\">").append(count(dayEvents.size, "event")).append("</span></h4>\n")
             append("<ol class=\"tl-events\">\n")
             for ((event, time) in dayEvents) {
                 append("<li><time datetime=\"").append(time).append("\">").append(timeSecondsFormat.format(time.time)).append("</time>")
@@ -466,6 +1018,7 @@ internal object HtmlReport {
             append("</ol>\n</li>\n")
         }
         append("</ol>\n")
+        append("</div>\n")
         append("</section>\n")
     }
 
@@ -475,36 +1028,6 @@ internal object HtmlReport {
             days < 60 -> "${days / 7} weeks later"
             else -> "${days / 30} months later"
         }
-    }
-
-    private fun StringBuilder.rules(
-        rules: List<PushList.Rule>,
-        operationsByAsset: Map<String, List<SystemDescription.Operation>>,
-        timeZone: TimeZone,
-        now: LocalDateTime
-    ) {
-        append("<section>\n")
-        sectionHeading("Rules", rules.size, level = 3)
-
-        if (rules.isEmpty()) {
-            append("<p class=\"empty\">The list has no rules, so it gives access to nothing.</p>\n</section>\n")
-            return
-        }
-
-        append("<div class=\"table-wrap\"><table>\n<thead><tr><th>Asset</th><th>Opens</th><th>From</th><th>Until</th><th class=\"num\">Duration</th><th></th></tr></thead>\n<tbody>\n")
-        for (rule in rules.sortedBy { rule -> rule.from }) {
-            val opens = operationsByAsset[rule.asset]?.joinToString(", ") { operation -> operation.name }
-            append("<tr>")
-            append("<td><code>").append(escape(rule.asset)).append("</code></td>")
-            append("<td>").append(if (opens != null) escape(opens) else "<span class=\"muted\">Not one of the system's assets</span>").append("</td>")
-            append("<td class=\"nowrap\">").append(minutesFormat.format(rule.from)).append("</td>")
-            append("<td class=\"nowrap\">").append(minutesFormat.format(rule.until)).append("</td>")
-            append("<td class=\"num\">").append(formatDuration(rule.until.toInstant(timeZone) - rule.from.toInstant(timeZone))).append("</td>")
-            append("<td>").append(AccessState.of(listOf(rule), now).pill()).append("</td>")
-            append("</tr>\n")
-        }
-        append("</tbody></table></div>\n")
-        append("</section>\n")
     }
 
     private fun formatDuration(duration: Duration): String {
@@ -520,93 +1043,62 @@ internal object HtmlReport {
         }
     }
 
-    private fun StringBuilder.members(list: PushListState, timeZone: TimeZone) {
-        append("<section>\n")
-        sectionHeading("Members", list.members.size, level = 3)
-
-        if (list.members.isEmpty()) {
-            append("<p class=\"empty\">The list has no members.</p>\n</section>\n")
-            return
-        }
-
-        append("<div class=\"table-wrap\"><table>\n<thead><tr><th>Phone number</th><th>Status</th><th>Name</th><th>Code</th><th>Guests</th><th>Invited</th><th>Joined</th></tr></thead>\n<tbody>\n")
-        for (member in list.members) {
-            val status = member.status.value ?: "unknown"
-            append("<tr>")
-            append("<td class=\"nowrap\">").append(escape(member.phoneNumber.toString())).append("</td>")
-            append("<td><span class=\"pill status-").append(escape(status)).append("\">").append(escape(status)).append("</span></td>")
-            append("<td>").append(escape(member.name ?: "-")).append("</td>")
-            append("<td><code>").append(escape(member.code ?: "-")).append("</code></td>")
-            append("<td>").append(if (member.canInviteGuests) "May invite" else "<span class=\"muted\">-</span>").append("</td>")
-            append("<td class=\"nowrap\">").append(formatInstant(member.invitedAt, timeZone)).append("</td>")
-            append("<td class=\"nowrap\">").append(member.joinedAt?.let { joinedAt -> formatInstant(joinedAt, timeZone) } ?: "<span class=\"muted\">-</span>").append("</td>")
-            append("</tr>\n")
-        }
-        append("</tbody></table></div>\n")
-        append("</section>\n")
-
-        if (list.guests.isNotEmpty()) {
-            append("<section>\n")
-            sectionHeading("Guests", list.guests.size, level = 3)
-            append("<div class=\"table-wrap\"><table>\n<thead><tr><th>Name</th><th>Invited by</th><th>Joined</th></tr></thead>\n<tbody>\n")
-            for (guest in list.guests) {
-                append("<tr>")
-                append("<td>").append(escape(guest.name)).append("</td>")
-                append("<td class=\"nowrap\">").append(escape(guest.invitedBy.toString())).append("</td>")
-                append("<td class=\"nowrap\">").append(formatInstant(guest.joinedAt, timeZone)).append("</td>")
-                append("</tr>\n")
-            }
-            append("</tbody></table></div>\n")
-            append("</section>\n")
-        }
-    }
-
     private fun StringBuilder.sectionHeading(title: String, count: Int, level: Int = 2) {
         append("<h").append(level).append(">").append(title).append(" <span class=\"count\">").append(count).append("</span></h").append(level).append(">\n")
     }
 
+    private fun statePill(state: AccessState): String {
+        return pill("access-${state.cssName}", state.label)
+    }
+
+    private fun pill(cssClass: String, label: String): String {
+        return "<span class=\"pill $cssClass\">${escape(label)}</span>"
+    }
+
     /**
-     * Whether a list's rules give access when the report was made.
+     * A day the way people say it, like `Tue 15 Dec`, with the year when it isn't the one the report was made in.
      */
-    private enum class AccessState(val label: String) {
-        ACTIVE("Active"),
-        UPCOMING("Upcoming"),
-        ENDED("Ended"),
-        NO_RULES("No rules");
-
-        fun pill(): String {
-            return "<span class=\"pill access-${name.lowercase().replace('_', '-')}\">$label</span>"
-        }
-
-        companion object {
-            fun of(rules: List<PushList.Rule>, now: LocalDateTime): AccessState {
-                return when {
-                    rules.isEmpty() -> NO_RULES
-                    rules.any { rule -> rule.from <= now && now < rule.until } -> ACTIVE
-                    rules.any { rule -> rule.from > now } -> UPCOMING
-                    else -> ENDED
-                }
-            }
-        }
+    private fun day(date: LocalDate, now: LocalDateTime): String {
+        val day = shortDateFormat.format(date)
+        return if (date.year == now.year) day else "$day ${date.year}"
     }
 
-    private fun period(rules: List<PushList.Rule>): String {
-        val from = rules.minOfOrNull { rule -> rule.from } ?: return "<span class=\"muted\">-</span>"
-        val until = rules.maxOf { rule -> rule.until }
+    private fun moment(time: LocalDateTime, now: LocalDateTime): String {
+        return "${day(time.date, now)} ${timeFormat.format(time.time)}"
+    }
+
+    private fun period(from: LocalDateTime, until: LocalDateTime, now: LocalDateTime): String {
         return if (from.date == until.date) {
-            "${from.date} ${timeFormat.format(from.time)}–${timeFormat.format(until.time)}"
+            "${moment(from, now)}–${timeFormat.format(until.time)}"
         } else {
-            "${minutesFormat.format(from)} – ${minutesFormat.format(until)}"
+            "${moment(from, now)} – ${moment(until, now)}"
         }
     }
 
-    private fun listLink(listId: String, cssClass: String? = null): String {
-        val classAttribute = if (cssClass != null) " class=\"$cssClass\"" else ""
-        return "<a$classAttribute href=\"#/lists/${escape(listId)}\"><code>${escape(listId)}</code></a>"
+    /**
+     * @param html What to click, already escaped.
+     */
+    private fun keystudioLink(
+        href: String,
+        html: String,
+        title: String? = null,
+        cssClass: String = "keystudio"
+    ): String {
+        val titleAttribute = if (title != null) " title=\"${escape(title)}\"" else ""
+        return "<a class=\"$cssClass\" href=\"${escape(href)}\" target=\"_blank\" rel=\"noopener\"$titleAttribute>$html</a>"
     }
 
-    private fun formatInstant(instant: Instant, timeZone: TimeZone): String {
-        return secondsFormat.format(instant.toLocalDateTime(timeZone))
+    private fun listLink(listId: String, html: String, cssClass: String? = null): String {
+        val classAttribute = if (cssClass != null) " class=\"$cssClass\"" else ""
+        return "<a$classAttribute href=\"#/lists/${escape(listId)}\">$html</a>"
+    }
+
+    /**
+     * A moment to the minute, with the seconds for whoever hovers over it.
+     */
+    private fun instant(instant: Instant, timeZone: TimeZone): String {
+        val local = instant.toLocalDateTime(timeZone)
+        return "<time datetime=\"$instant\" title=\"${secondsFormat.format(local)}\">${minutesFormat.format(local)}</time>"
     }
 
     internal fun escape(text: String): String {
@@ -623,225 +1115,4 @@ internal object HtmlReport {
             }
         }
     }
-
-    // The schemes backend allows for a list's links
-    private val SAFE_LINK_SCHEMES = listOf("https://", "tel:", "mailto:")
-
-    private val STYLE = """
-:root {
-  color-scheme: light;
-  --bg: #f4f5f7;
-  --surface: #ffffff;
-  --text: #1b1f24;
-  --muted: #667180;
-  --border: #e1e4e9;
-  --shadow: 0 1px 2px rgba(20, 30, 50, .05), 0 1px 1px rgba(20, 30, 50, .03);
-  --accent: #2a5bd7;
-  --accent-soft: #e8eefc;
-  --level-1: #dce6fb;
-  --level-2: #b1c8f6;
-  --level-3: #6e97ea;
-  --level-4: #2a5bd7;
-  --access: #2f9e6a;
-  --access-soft: #dcf2e6;
-  --upcoming: #2a5bd7;
-  --upcoming-soft: #e8eefc;
-  --ended: #6b7380;
-  --ended-soft: #eceef1;
-  --warn: #9a6400;
-  --warn-soft: #fbf0d9;
-  --line: #cfd5dd;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #121519;
-    --surface: #1a1e24;
-    --text: #e6e9ee;
-    --muted: #949eac;
-    --border: #2b313a;
-    --shadow: none;
-    --accent: #7ea4f7;
-    --accent-soft: #212d46;
-    --level-1: #25365a;
-    --level-2: #33508a;
-    --level-3: #4a71c4;
-    --level-4: #7ea4f7;
-    --access: #5cc98f;
-    --access-soft: #1b3428;
-    --upcoming: #7ea4f7;
-    --upcoming-soft: #212d46;
-    --ended: #9aa3af;
-    --ended-soft: #262b33;
-    --warn: #e3b25a;
-    --warn-soft: #3a2e17;
-    --line: #353c47;
-  }
-}
-[hidden] { display: none !important; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.page-header, main { max-width: 1200px; margin: 0 auto; padding-inline: 16px; }
-.page-header { padding-block: 32px 8px; }
-.eyebrow { margin: 0; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-size: 12px; font-weight: 600; }
-h1 { margin: 4px 0 12px; font-size: 30px; letter-spacing: -.01em; }
-h2 { margin: 36px 0 12px; font-size: 20px; }
-h3 { margin: 32px 0 12px; font-size: 16px; }
-h4 { margin: 0 0 8px; font-size: 14px; }
-.count { color: var(--muted); font-weight: normal; }
-.meta { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; }
-.meta dt { color: var(--muted); font-size: 12px; }
-.meta dd { margin: 0; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 24px; }
-.stat, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
-.stat { padding: 12px 16px; display: flex; flex-direction: column; }
-.stat-label { font-size: 12px; color: var(--muted); }
-.stat-value { font-size: 26px; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.stat-detail { font-size: 12px; color: var(--muted); }
-main { padding-block: 0 64px; }
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
-code { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.muted { color: var(--muted); }
-.empty { color: var(--muted); font-style: italic; }
-.note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
-.nowrap { white-space: nowrap; }
-.sub { display: block; font-size: 12px; color: var(--muted); }
-.chip { display: inline-block; padding: 1px 8px; margin: 2px 0; border-radius: 999px; background: var(--accent-soft); }
-.pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; vertical-align: middle; background: var(--ended-soft); color: var(--ended); }
-.pill.access-active, .pill.status-joined { background: var(--access-soft); color: var(--access); }
-.pill.access-upcoming { background: var(--upcoming-soft); color: var(--upcoming); }
-.pill.status-invited { background: var(--warn-soft); color: var(--warn); }
-.assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-.asset { padding: 14px 16px; }
-.asset h3 { margin: 0 0 10px; }
-.operations { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.operations li { display: flex; gap: 10px; align-items: center; }
-.thumb { flex: none; width: 64px; height: 64px; border-radius: 8px; overflow: hidden; background: var(--bg); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; }
-.thumb img { width: 100%; height: 100%; object-fit: cover; }
-.thumb.none { font-size: 11px; color: var(--muted); text-align: center; }
-.operation-name { display: flex; flex-direction: column; }
-.operation-name .muted { font-size: 12px; }
-.used-by { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
-.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
-th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--bg); }
-tbody tr:last-child td { border-bottom: none; }
-th.num, td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-table.lists tbody tr { cursor: pointer; }
-table.lists tbody tr:hover { background: var(--accent-soft); }
-.list-name { display: flex; flex-direction: column; }
-.list-name a { width: fit-content; }
-.back { display: inline-block; margin-top: 24px; }
-.list-header .muted { margin: 4px 0 0; }
-.list-title { margin: 12px 0 0; font-size: 26px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.description { white-space: pre-wrap; max-width: 70ch; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: -4px 0 12px; font-size: 12px; color: var(--muted); }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; }
-.swatch.heat { background: linear-gradient(135deg, var(--level-1) 50%, var(--level-3) 50%); }
-.swatch.bar { width: 20px; height: 5px; border-radius: 3px; background: var(--access); }
-.swatch.today { box-shadow: inset 0 0 0 2px var(--text); }
-.calendar { display: flex; flex-wrap: wrap; gap: 14px; }
-.month { padding: 12px 12px 8px; }
-.grid { display: grid; grid-template-columns: repeat(7, 36px); row-gap: 2px; }
-.weekday { font-size: 11px; color: var(--muted); text-align: center; padding-bottom: 4px; }
-.day { position: relative; height: 38px; display: flex; align-items: flex-start; justify-content: center; padding: 3px 0 0; font: inherit; font-size: 12px; color: var(--muted); border: 0; background: none; }
-.day.blank { visibility: hidden; }
-.day-number { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
-button.day { cursor: pointer; color: var(--text); }
-button.day:hover .day-number { box-shadow: inset 0 0 0 1px var(--muted); }
-.day.level-1 .day-number { background: var(--level-1); }
-.day.level-2 .day-number { background: var(--level-2); }
-.day.level-3 .day-number { background: var(--level-3); color: #fff; }
-.day.level-4 .day-number { background: var(--level-4); color: #fff; font-weight: 600; }
-.day.today .day-number { box-shadow: inset 0 0 0 2px var(--text); }
-.day.access::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 5px; background: var(--access); }
-.day.access-start::after { left: 6px; border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
-.day.access-end::after { right: 6px; border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
-.day.selected .day-number { outline: 2px solid var(--accent); outline-offset: 1px; }
-.filter-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 8px; padding: 8px 0; min-height: 28px; background: var(--bg); }
-.filter-label { color: var(--muted); }
-.clear-day { font: inherit; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
-.timeline { --tl-date: 210px; list-style: none; margin: 0; padding: 0; }
-.tl-day { display: grid; grid-template-columns: var(--tl-date) 1fr; }
-.tl-date { margin: 0; padding: 6px 20px 10px 0; font-size: 13px; text-align: right; }
-.tl-date .count { display: block; font-size: 12px; }
-.tl-events { list-style: none; margin: 0; padding: 2px 0 10px 22px; border-left: 2px solid var(--line); }
-.tl-day:first-child .tl-events { padding-top: 6px; }
-.tl-events li { position: relative; display: flex; gap: 14px; padding: 4px 0; }
-.tl-events li::before { content: ""; position: absolute; left: -29px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); }
-.tl-events li:first-child::before { background: var(--accent); }
-.tl-events time { flex: none; color: var(--muted); font: 12px/1.75 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.tl-title { min-width: 0; overflow-wrap: anywhere; }
-.tl-gap { margin: 0 0 0 var(--tl-date); padding: 6px 0 10px 22px; border-left: 2px dashed var(--line); color: var(--muted); font-size: 12px; font-style: italic; }
-@media (max-width: 600px) {
-  .grid { grid-template-columns: repeat(7, 1fr); }
-  .month { flex: 1 1 100%; }
-  .timeline { --tl-date: 0px; }
-  .tl-day { grid-template-columns: 1fr; }
-  .tl-date { text-align: left; padding: 8px 0 4px; }
-  .tl-date .count { display: inline; }
-}
-"""
-
-    private val SCRIPT = """
-(function () {
-  var overview = document.getElementById('overview');
-  var views = document.querySelectorAll('.list-view');
-
-  function route() {
-    var match = location.hash.match(/^#\/lists\/(.+)${'$'}/);
-    var listId = match ? decodeURIComponent(match[1]) : null;
-    var found = false;
-    views.forEach(function (view) {
-      var show = view.getAttribute('data-list') === listId;
-      view.hidden = !show;
-      if (show) { found = true; }
-    });
-    overview.hidden = found;
-    window.scrollTo(0, 0);
-  }
-
-  function selectDay(view, day) {
-    var date = day ? day.getAttribute('data-date') : null;
-    view.querySelectorAll('.day.selected').forEach(function (selected) { selected.classList.remove('selected'); });
-    var shown = 0;
-    view.querySelectorAll('.tl-day').forEach(function (group) {
-      var show = !date || group.getAttribute('data-date') === date;
-      group.hidden = !show;
-      if (show) { shown++; }
-    });
-    view.querySelectorAll('.tl-gap').forEach(function (gap) { gap.hidden = !!date; });
-    var label = view.querySelector('.filter-label');
-    var clear = view.querySelector('.clear-day');
-    var noEvents = view.querySelector('.no-events');
-    if (day) { day.classList.add('selected'); }
-    if (label) { label.textContent = day ? day.getAttribute('data-summary') : label.getAttribute('data-all'); }
-    if (clear) { clear.hidden = !date; }
-    if (noEvents) { noEvents.hidden = !date || shown > 0; }
-  }
-
-  document.addEventListener('click', function (event) {
-    var day = event.target.closest('.day[data-date]');
-    if (day) {
-      selectDay(day.closest('.list-view'), day.classList.contains('selected') ? null : day);
-      return;
-    }
-    var clear = event.target.closest('.clear-day');
-    if (clear) {
-      selectDay(clear.closest('.list-view'), null);
-      return;
-    }
-    var row = event.target.closest('tr[data-href]');
-    if (row && !event.target.closest('a')) {
-      location.hash = row.getAttribute('data-href');
-    }
-  });
-
-  window.addEventListener('hashchange', route);
-  route();
-})();
-"""
 }
