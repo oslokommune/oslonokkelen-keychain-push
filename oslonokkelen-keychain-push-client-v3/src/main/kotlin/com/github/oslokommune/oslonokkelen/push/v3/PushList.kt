@@ -38,7 +38,7 @@ data class PushList(
      * One asset from one time until another. A key opens the asset whenever one of its rules is running.
      *
      * @property asset One of the asset ids in [SystemDescription.assets].
-     * @property from Local date and time where the door is, in [SystemDescription.timeZone]. Inclusive.
+     * @property from Local date and time where the door is. Inclusive.
      * @property until Local date and time where the door is. Inclusive, and after [from].
      */
     @Serializable

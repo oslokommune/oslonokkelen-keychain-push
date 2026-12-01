@@ -52,7 +52,6 @@ class DescribeSystemCommand(
                 out.keyValues {
                     add("Name", description.name)
                     add("System id", description.id)
-                    add("Time zone", description.timeZone)
                     add("Max members per list", description.limits.maxMembersPerList.toString())
                     add("Max rules per list", description.limits.maxRulesPerList.toString())
                     add("Max links per list", description.limits.maxLinksPerList.toString())

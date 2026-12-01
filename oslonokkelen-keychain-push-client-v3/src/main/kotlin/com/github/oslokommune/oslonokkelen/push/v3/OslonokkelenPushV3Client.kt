@@ -11,7 +11,7 @@ import java.net.URI
 interface OslonokkelenPushV3Client {
 
     /**
-     * The system: the assets it may use in rules and what each opens, the time zone of the rules, and the limits.
+     * The system: the assets it may use in rules and what each opens, and the limits.
      */
     suspend fun describeSystem(): SystemDescription
 

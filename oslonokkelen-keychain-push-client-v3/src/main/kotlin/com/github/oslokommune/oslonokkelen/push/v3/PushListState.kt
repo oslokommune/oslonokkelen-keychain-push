@@ -76,14 +76,12 @@ data class PushListState(
 /**
  * Answer to [OslonokkelenPushV3Client.describeSystem].
  *
- * @property timeZone The zone the local times of rules are in, like `Europe/Oslo`.
  * @property assets The assets the system may use in rules, sorted by id.
  */
 @Serializable
 data class SystemDescription(
     val id: String,
     val name: String,
-    val timeZone: String,
     val assets: List<Asset> = emptyList(),
     val limits: Limits
 ) {
