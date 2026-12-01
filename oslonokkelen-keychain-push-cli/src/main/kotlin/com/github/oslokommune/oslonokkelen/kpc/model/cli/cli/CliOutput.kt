@@ -6,6 +6,7 @@ import com.github.ajalt.mordant.rendering.TextAlign
 import com.github.ajalt.mordant.rendering.TextColors.gray
 import com.github.ajalt.mordant.rendering.TextStyles
 import com.github.ajalt.mordant.rendering.Whitespace
+import com.github.ajalt.mordant.rendering.Widget
 import com.github.ajalt.mordant.table.Borders
 import com.github.ajalt.mordant.terminal.Terminal
 import com.github.ajalt.mordant.widgets.HorizontalRule
@@ -13,8 +14,7 @@ import com.github.ajalt.mordant.widgets.Text
 import com.github.ajalt.mordant.table.table as mordantTable
 
 /**
- * Writes what commands print, drawn the way cli-studio draws it: titles and sections as rules, and tables with a bold
- * header and lines between the columns.
+ * Writes what commands print: titles and sections as rules, and tables with a bold header and lines between the columns.
  */
 class CliOutput {
 
@@ -60,13 +60,49 @@ class CliOutput {
             header(caption, level = 2)
         }
 
-        val widget = mordantTable {
+        val widths = dsl.contentWidths()
+        val available = terminal.size.width
+
+        // Padding, plus a divider between columns
+        if (widths.sum() + 2 * widths.size + (widths.size - 1) <= available) {
+            printAlignedTable(dsl, widths)
+        } else {
+            val widget = wrappingTable(dsl)
+            // A table that can't fit even with every column wrapped would have values cut short, so it is printed at
+            // full width instead and the terminal wraps the lines
+            val width = if (widget.measure(terminal, available).min > available) NON_INTERACTIVE_WIDTH else available
+            terminal.println(widget.render(terminal, width))
+        }
+    }
+
+    /**
+     * A table that fits is drawn here rather than by Mordant, which can shift a row by a character (one column too
+     * wide, another too narrow) even though nothing needs to wrap. It looks the same as [wrappingTable]: one space of
+     * padding, dividers between the columns and a line below the bold header.
+     */
+    private fun printAlignedTable(dsl: TableDsl, widths: List<Int>) {
+        fun line(cells: List<String>): String {
+            return widths.indices.joinToString("│") { index -> " " + cells.getOrElse(index) { "" }.padEnd(widths[index]) + " " }
+        }
+
+        terminal.println(TextStyles.bold(line(dsl.headers)))
+        terminal.println(widths.joinToString("┼") { width -> "─".repeat(width + 2) })
+        for (row in dsl.rows) {
+            terminal.println(line(row))
+        }
+    }
+
+    /**
+     * A table wider than the terminal, with its values wrapped between words to fit.
+     */
+    private fun wrappingTable(dsl: TableDsl): Widget {
+        return mordantTable {
             borderType = BorderType.SQUARE
             tableBorders = Borders.NONE
             // Column dividers only, plus a line below the header
             cellBorders = Borders.LEFT_RIGHT
             align = TextAlign.LEFT
-            // Wrap between words when the table is wider than the terminal; never cut a value short
+            // Never cut a value short
             whitespace = Whitespace.NORMAL
             overflowWrap = OverflowWrap.NORMAL
             header {
@@ -80,12 +116,6 @@ class CliOutput {
                 }
             }
         }
-
-        // A table that can't fit even with every column wrapped would have values cut short, so it is printed at full
-        // width instead and the terminal wraps the lines.
-        val available = terminal.size.width
-        val width = if (widget.measure(terminal, available).min > available) NON_INTERACTIVE_WIDTH else available
-        terminal.println(widget.render(terminal, width))
     }
 
     class TableDsl {
@@ -100,6 +130,15 @@ class CliOutput {
 
         fun row(vararg values: String) {
             rows.add(values.toList())
+        }
+
+        /**
+         * The width of each column's widest value, header included.
+         */
+        internal fun contentWidths(): List<Int> {
+            return headers.indices.map { index ->
+                (listOf(headers) + rows).maxOf { row -> row.getOrNull(index)?.length ?: 0 }
+            }
         }
     }
 

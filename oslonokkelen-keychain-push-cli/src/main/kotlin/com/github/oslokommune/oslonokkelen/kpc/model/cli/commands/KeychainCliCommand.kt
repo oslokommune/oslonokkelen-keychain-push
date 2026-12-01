@@ -22,7 +22,7 @@ class KeychainCliCommand : CliktCommand(
         | Once you have this information you can configure a profile. You can configure multiple
         | profiles for different environments (prod, test, local..).
         | ```
-        | keychain-pusher config add
+        | keychain-pusher config add \
         |     --backend-uri <https://....> \
         |     --grpc-uri <https://....> \
         |     --system-id <your-system-id> \

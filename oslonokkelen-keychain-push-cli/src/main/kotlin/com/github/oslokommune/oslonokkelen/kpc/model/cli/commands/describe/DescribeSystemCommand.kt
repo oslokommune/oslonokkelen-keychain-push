@@ -28,18 +28,21 @@ class DescribeSystemCommand(
             Configuration.ApiVersion.V2 -> session.withV2Client { pushClient ->
                 val description = pushClient.describeSystem()
 
-                echo("")
-                echo("Name:         ${description.name}")
-                echo("System id:    ${description.id}")
-                echo("Information:  ${description.information}")
+                out.keyValues {
+                    add("Name", description.name)
+                    add("System id", description.id)
+                    add("Information", description.information)
+                }
 
                 if (description.assetIds.isNotEmpty()) {
-                    echo("\nAsset ids:")
-                    for (assetId in description.assetIds) {
-                        echo(" - ${assetId.id}")
+                    out.table(caption = "Assets") {
+                        headers("Asset id")
+                        for (assetId in description.assetIds) {
+                            row(assetId.id)
+                        }
                     }
                 } else {
-                    echo("No asset ids")
+                    echo("No assets")
                 }
             }
 

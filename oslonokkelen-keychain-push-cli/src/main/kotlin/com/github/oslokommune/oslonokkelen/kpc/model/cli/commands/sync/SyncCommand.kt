@@ -6,6 +6,7 @@ import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliException
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliOutput
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliService
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.apiVersionOption
@@ -38,7 +39,6 @@ class SyncCommand(
 
         val model = readModel()
         val session = cliService.activeSession(api)
-        cliService.completionLists.addList(session.profile.id, model.id)
 
         when (session.apiVersion) {
             Configuration.ApiVersion.V2 -> session.withV2Client { pushClient ->
@@ -51,6 +51,8 @@ class SyncCommand(
                 out.printList(result.list)
             }
         }
+
+        cliService.completionLists.addList(session.profile.id, model.id)
     }
 
     private fun readModel(): PermissionModel {
@@ -58,7 +60,7 @@ class SyncCommand(
             val yaml = Files.readString(Paths.get(file), Charsets.UTF_8)
             Yaml.default.decodeFromString(PermissionModel.serializer(), yaml)
         } catch (ex: Exception) {
-            throw IllegalStateException("Failed to read model from $file", ex)
+            throw CliException("Failed to read model from $file: ${ex.message}", ex)
         }
     }
 }

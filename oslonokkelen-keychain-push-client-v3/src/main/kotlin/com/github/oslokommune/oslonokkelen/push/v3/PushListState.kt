@@ -1,5 +1,6 @@
 package com.github.oslokommune.oslonokkelen.push.v3
 
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -125,7 +126,7 @@ data class ListIndex(
 internal object RuleTimeSerializer : KSerializer<LocalDateTime> {
 
     private val format = LocalDateTime.Format {
-        date(kotlinx.datetime.LocalDate.Formats.ISO)
+        date(LocalDate.Formats.ISO)
         chars("T")
         hour()
         chars(":")

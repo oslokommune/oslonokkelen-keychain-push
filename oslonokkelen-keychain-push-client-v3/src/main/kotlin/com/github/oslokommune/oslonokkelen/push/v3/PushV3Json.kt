@@ -31,9 +31,8 @@ object PushV3Json {
     fun decodeError(body: String): Error? {
         return try {
             json.decodeFromString<Error>(body)
-        } catch (_: SerializationException) {
-            null
         } catch (_: IllegalArgumentException) {
+            // Includes SerializationException
             null
         }
     }

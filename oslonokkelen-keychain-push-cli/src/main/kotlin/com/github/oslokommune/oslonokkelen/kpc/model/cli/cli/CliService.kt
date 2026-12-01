@@ -3,14 +3,18 @@ package com.github.oslokommune.oslonokkelen.kpc.model.cli.cli
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.config.Configuration
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.config.ConfigurationHandle
 import com.github.oslokommune.oslonokkelen.push.OslonokkelenClientConfig
+import com.github.oslokommune.oslonokkelen.push.OslonokkelenClientException
 import com.github.oslokommune.oslonokkelen.push.OslonokkelenPushClient
 import com.github.oslokommune.oslonokkelen.push.ktor.OslonokkelenPushKtorClient
 import com.github.oslokommune.oslonokkelen.push.v3.OslonokkelenPushV3Client
 import com.github.oslokommune.oslonokkelen.push.v3.PushV3ClientConfig
+import com.github.oslokommune.oslonokkelen.push.v3.PushV3Exception
 import com.github.oslokommune.oslonokkelen.push.v3.ktor.OslonokkelenPushV3KtorClient
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.runBlocking
+import java.io.IOException
 import java.net.URI
+import java.nio.channels.UnresolvedAddressException
 
 class CliService(
     private val configurationHandle: ConfigurationHandle,
@@ -54,7 +58,7 @@ class CliService(
                 )
             )
 
-            return runBlocking { block(this@Session, client) }
+            return runReportingErrors { block(this@Session, client) }
         }
 
         fun <R> withV3Client(block: suspend Session.(OslonokkelenPushV3Client) -> R): R {
@@ -68,7 +72,24 @@ class CliService(
                 )
             )
 
-            return runBlocking { block(this@Session, client) }
+            return runReportingErrors { block(this@Session, client) }
+        }
+
+        /**
+         * Turns an error answer or an unreachable backend into a message instead of a stack trace.
+         */
+        private fun <R> runReportingErrors(block: suspend () -> R): R {
+            return try {
+                runBlocking { block() }
+            } catch (ex: PushV3Exception) {
+                throw CliException(ex.message ?: "Push API v3 answered with an error", ex)
+            } catch (ex: OslonokkelenClientException) {
+                throw CliException(ex.message ?: "Push API v2 answered with an error", ex)
+            } catch (ex: IOException) {
+                throw CliException("Couldn't reach ${profile.backendUri}: ${ex.message ?: ex::class.simpleName}", ex)
+            } catch (ex: UnresolvedAddressException) {
+                throw CliException("Couldn't resolve the host of ${profile.backendUri}", ex)
+            }
         }
     }
 }

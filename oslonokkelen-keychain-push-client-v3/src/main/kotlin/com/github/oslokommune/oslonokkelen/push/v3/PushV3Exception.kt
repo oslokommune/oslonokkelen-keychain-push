@@ -33,7 +33,7 @@ class PushV3Exception(
         companion object {
 
             fun of(value: String?): ErrorCode {
-                return entries.firstOrNull { code -> code.value != null && code.value == value } ?: UNKNOWN
+                return entries.firstOrNull { code -> code.value == value } ?: UNKNOWN
             }
         }
     }
