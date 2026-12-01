@@ -17,6 +17,7 @@ import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.delete.DeleteC
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.events.EventsCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.lists.ListsCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.push.PushCommand
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.report.ReportCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.show.ShowCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.system.SystemCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.config.ConfigProvider
@@ -45,6 +46,7 @@ fun main(args: Array<String>) {
             EventsCommand(out, service),
             PushCommand(out, service),
             DeleteCommand(service),
+            ReportCommand(out, service),
             CompletionCommand(name = "completion")
         )
         .main(args)
