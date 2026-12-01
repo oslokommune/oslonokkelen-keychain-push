@@ -60,10 +60,12 @@ status or error code is read as `UNKNOWN`.
 Ktor implementation of `OslonokkelenPushV3Client`.
 
 ### :oslonokkelen-keychain-push-cli
-Simple cli application for testing the api. It speaks both push API v2 and v3. A profile can have an api secret
-(v2), an API client (v3) or both, and commands use v3 when the profile has an API client unless given `--api v2`.
+Simple cli application for testing the api. It speaks both push API v2 and v3, which both run on
+`https://api.prod.citykey.oslo.systems` (the default `--backend-uri`). A profile can have an API client (v3), an api
+secret (v2) or both, and commands use v3 when the profile has an API client unless given `--api v2`.
 
-    keychain-pusher config set-api-client --client-id <id> --client-secret <secret>
+    keychain-pusher config add --system-id <system> --client-id <id> --client-secret <secret>
+    keychain-pusher config add-legacy --system-id <system> --api-secret <secret>   # v2, adds to the same profile
     keychain-pusher sync --file booking.yaml          # the same file works with both versions
     keychain-pusher lists
     keychain-pusher show --id booking-4711

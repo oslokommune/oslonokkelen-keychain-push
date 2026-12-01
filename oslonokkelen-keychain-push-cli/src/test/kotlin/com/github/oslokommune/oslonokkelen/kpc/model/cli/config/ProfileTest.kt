@@ -29,7 +29,7 @@ internal class ProfileTest {
         val ex = assertThrows<CliException> { profile.resolveApiVersion(requested = Configuration.ApiVersion.V3) }
 
         assertThat(ex).hasMessage(
-            "The profile test-system@https://backend.example.com has no API client for push API v3. Add one with `keychain-pusher config set-api-client`."
+            "The profile test-system@https://backend.example.com has no API client for push API v3. Add one with `keychain-pusher config add`."
         )
     }
 

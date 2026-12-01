@@ -16,20 +16,21 @@ class KeychainCliCommand : CliktCommand(
         |  - A system id
         |  - For push API v2: an api secret
         |  - For push API v3: an API client id and secret
-        |  - Uri to the api
+        |  - Uri to the api, unless you use prod
         | ```
         |
         | Once you have this information you can configure a profile. You can configure multiple
         | profiles for different environments (prod, test, local..).
         | ```
         | keychain-pusher config add \
-        |     --backend-uri <https://....> \
-        |     --grpc-uri <https://....> \
         |     --system-id <your-system-id> \
-        |     --api-secret <your-secret> \
         |     --client-id <your-api-client-id> \
         |     --client-secret <your-api-client-secret>
         | ```
+        |
+        | Use `config add-legacy --system-id <your-system-id> --api-secret <your-secret>` for push API v2.
+        | Both commands add to an existing profile for the same system and backend, so a profile can have both.
+        | Give --backend-uri to use another environment than prod.
         |
         | Commands use push API v3 when the profile has an API client, and v2 when it doesn't.
         | Give --api v2 or --api v3 to choose.

@@ -44,11 +44,11 @@ internal class ConfigProviderTest {
     fun `First profile will be made default`() {
         val configuration = readConfiguration()
 
-        configuration.addProfile(
+        configuration.addApiSecret(
             systemId = "test-system",
-            apiSecret = "don't-tell-anyone",
             backendUri = "https://backend.example.com",
-            grpcUri = "https://backend.example.com"
+            grpcUri = "https://backend.example.com",
+            apiSecret = "don't-tell-anyone"
         )
 
         assertThat(configuration.activeProfileId).isEqualTo("test-system@https://backend.example.com")
@@ -58,18 +58,18 @@ internal class ConfigProviderTest {
     fun `Second profile will be made default`() {
         val configuration = readConfiguration()
 
-        configuration.addProfile(
+        configuration.addApiSecret(
             systemId = "test-system",
-            apiSecret = "don't-tell-anyone",
             backendUri = "https://backend.example.com",
-            grpcUri = "https://backend.example.com"
+            grpcUri = "https://backend.example.com",
+            apiSecret = "don't-tell-anyone"
         )
 
-        configuration.addProfile(
+        configuration.addApiSecret(
             systemId = "test-system-2",
-            apiSecret = "don't-tell-anyone",
             backendUri = "https://backend.example.com",
-            grpcUri = "https://backend.example.com"
+            grpcUri = "https://backend.example.com",
+            apiSecret = "don't-tell-anyone"
         )
 
         assertThat(configuration.activeProfileId).isEqualTo("test-system-2@https://backend.example.com")
@@ -79,18 +79,18 @@ internal class ConfigProviderTest {
     fun `Can swap active profile`() {
         val configuration = readConfiguration()
 
-        configuration.addProfile(
+        configuration.addApiSecret(
             systemId = "test-system",
-            apiSecret = "don't-tell-anyone",
             backendUri = "https://backend.example.com",
-            grpcUri = "https://backend.example.com"
+            grpcUri = "https://backend.example.com",
+            apiSecret = "don't-tell-anyone"
         )
 
-        configuration.addProfile(
+        configuration.addApiSecret(
             systemId = "test-system-2",
-            apiSecret = "don't-tell-anyone",
             backendUri = "https://backend.example.com",
-            grpcUri = "https://backend.example.com"
+            grpcUri = "https://backend.example.com",
+            apiSecret = "don't-tell-anyone"
         )
 
         configuration.useProfile("test-system@https://backend.example.com")
@@ -113,11 +113,11 @@ internal class ConfigProviderTest {
     fun `Removing hte last profile will also remove the active profile id`() {
         val configuration = readConfiguration()
 
-        configuration.addProfile(
+        configuration.addApiSecret(
             systemId = "test-system",
-            apiSecret = "don't-tell-anyone",
             backendUri = "https://backend.example.com",
-            grpcUri = "https://backend.example.com"
+            grpcUri = "https://backend.example.com",
+            apiSecret = "don't-tell-anyone"
         )
 
         configuration.removeProfile("test-system@https://backend.example.com")
@@ -130,17 +130,17 @@ internal class ConfigProviderTest {
     fun `Removing the second last profile will cause the one left to become active`() {
         val configuration = readConfiguration()
 
-        configuration.addProfile(
+        configuration.addApiSecret(
             systemId = "test-system",
-            apiSecret = "don't-tell-anyone",
             backendUri = "https://backend.example.com",
-            grpcUri = "https://backend.example.com"
+            grpcUri = "https://backend.example.com",
+            apiSecret = "don't-tell-anyone"
         )
-        configuration.addProfile(
+        configuration.addApiSecret(
             systemId = "test-system-2",
-            apiSecret = "don't-tell-anyone",
             backendUri = "https://backend.example.com",
-            grpcUri = "https://backend.example.com"
+            grpcUri = "https://backend.example.com",
+            apiSecret = "don't-tell-anyone"
         )
 
         configuration.removeProfile("test-system@https://backend.example.com")
@@ -150,26 +150,42 @@ internal class ConfigProviderTest {
     }
 
     @Test
-    fun `Adding the same system twice results in error`() {
+    fun `Adding an api secret for a system it already has a profile for replaces the secret`() {
         val configuration = readConfiguration()
 
-        configuration.addProfile(
+        assertThat(configuration.addApiSecret("test-system", "https://backend.example.com", "https://backend.example.com", "old-secret")).isTrue()
+        assertThat(configuration.addApiSecret("test-system", "https://backend.example.com", "https://backend.example.com", "new-secret")).isFalse()
+
+        assertThat(configuration.profileIds).containsExactly("test-system@https://backend.example.com")
+        assertThat(configuration.requireProfile("test-system@https://backend.example.com").apiSecret).isEqualTo("new-secret")
+    }
+
+    @Test
+    fun `A profile added with only an API client uses push API v3`() {
+        val configuration = readConfiguration()
+
+        val created = configuration.addApiClient(
             systemId = "test-system",
-            apiSecret = "don't-tell-anyone",
             backendUri = "https://backend.example.com",
-            grpcUri = "https://backend.example.com"
+            clientId = "booking-client",
+            clientSecret = "don't-tell-anyone"
         )
 
-        val ex = assertThrows<CliException> {
-            configuration.addProfile(
-                systemId = "test-system",
-                apiSecret = "don't-tell-anyone",
-                backendUri = "https://backend.example.com",
-                grpcUri = "https://backend.example.com"
-            )
-        }
+        val profile = configuration.requireProfile("test-system@https://backend.example.com")
+        assertThat(created).isTrue()
+        assertThat(configuration.activeProfileId).isEqualTo(profile.id)
+        assertThat(profile.apiVersions).containsExactly(Configuration.ApiVersion.V3)
+    }
 
-        assertThat(ex).hasMessage("Already have profile for system test-system @ https://backend.example.com")
+    @Test
+    fun `Adding credentials for a system makes its existing profile active`() {
+        val configuration = readConfiguration()
+
+        configuration.addApiSecret("test-system", "https://backend.example.com", "https://backend.example.com", "don't-tell-anyone")
+        configuration.addApiSecret("test-system-2", "https://backend.example.com", "https://backend.example.com", "don't-tell-anyone")
+        configuration.addApiClient("test-system", "https://backend.example.com", "booking-client", "don't-tell-anyone-either")
+
+        assertThat(configuration.activeProfileId).isEqualTo("test-system@https://backend.example.com")
     }
 
     @Test
@@ -192,15 +208,20 @@ internal class ConfigProviderTest {
     }
 
     @Test
-    fun `An API client given to a profile is kept in the file next to its api secret`() {
+    fun `An API client added for a system with a legacy profile is kept in the file next to its api secret`() {
         readConfiguration().apply {
-            addProfile(
+            addApiSecret(
                 systemId = "test-system",
-                apiSecret = "don't-tell-anyone",
                 backendUri = "https://backend.example.com",
-                grpcUri = "https://backend.example.com"
+                grpcUri = "https://backend.example.com",
+                apiSecret = "don't-tell-anyone"
             )
-            setApiClient("test-system@https://backend.example.com", clientId = "booking-client", clientSecret = "don't-tell-anyone-either")
+            addApiClient(
+                systemId = "test-system",
+                backendUri = "https://backend.example.com",
+                clientId = "booking-client",
+                clientSecret = "don't-tell-anyone-either"
+            )
         }
 
         val profile = readConfiguration().requireProfile("test-system@https://backend.example.com")
@@ -219,11 +240,11 @@ internal class ConfigProviderTest {
 
     @Test
     fun `The ids of the profiles are written next to the config file for tab completion`() {
-        readConfiguration().addProfile(
+        readConfiguration().addApiSecret(
             systemId = "test-system",
-            apiSecret = "don't-tell-anyone",
             backendUri = "https://backend.example.com",
-            grpcUri = "https://backend.example.com"
+            grpcUri = "https://backend.example.com",
+            apiSecret = "don't-tell-anyone"
         )
 
         assertThat(Files.readString(tempDir.resolve("keychain-pusher-completion/profiles.txt"))).isEqualTo("test-system@https://backend.example.com\n")

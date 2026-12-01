@@ -46,8 +46,8 @@ data class Configuration(
             if (version !in apiVersions) {
                 throw CliException(
                     when (version) {
-                        ApiVersion.V2 -> "The profile $id has no api secret for push API v2"
-                        ApiVersion.V3 -> "The profile $id has no API client for push API v3. Add one with `keychain-pusher config set-api-client`."
+                        ApiVersion.V2 -> "The profile $id has no api secret for push API v2. Add one with `keychain-pusher config add-legacy`."
+                        ApiVersion.V3 -> "The profile $id has no API client for push API v3. Add one with `keychain-pusher config add`."
                     }
                 )
             }

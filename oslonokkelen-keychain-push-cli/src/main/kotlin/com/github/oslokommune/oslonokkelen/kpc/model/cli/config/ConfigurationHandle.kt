@@ -35,48 +35,68 @@ class ConfigurationHandle(
         }
     }
 
-    fun addProfile(
+    /**
+     * Gives the system's profile at [backendUri] an api secret for push API v2, creating the profile when there is
+     * none and replacing the secret it has. The profile becomes the active one.
+     *
+     * @return Whether the profile was created.
+     */
+    fun addApiSecret(
         systemId: String,
-        apiSecret: String?,
         backendUri: String,
         grpcUri: String,
-        clientId: String? = null,
-        clientSecret: String? = null
-    ) {
-        if (configuration.profiles.any { it.systemId == systemId && it.backendUri == backendUri }) {
-            throw CliException("Already have profile for system $systemId @ $backendUri")
-        }
-
-        val newProfile = Configuration.Profile(
+        apiSecret: String
+    ): Boolean {
+        return addCredentials(
+            systemId = systemId,
             backendUri = backendUri,
             grpcUri = grpcUri,
-            apiSecret = apiSecret,
-            systemId = systemId,
-            clientId = clientId,
-            clientSecret = clientSecret
+            update = { profile -> profile.copy(apiSecret = apiSecret) }
         )
-
-        mutateConfiguration {
-            configuration.copy(
-                profiles = configuration.profiles + newProfile,
-                activeProfileId = newProfile.id
-            )
-        }
     }
 
     /**
-     * Gives the profile an API client for push API v3, replacing the one it has.
+     * Gives the system's profile at [backendUri] an API client for push API v3, creating the profile when there is
+     * none and replacing the API client it has. The profile becomes the active one.
+     *
+     * @return Whether the profile was created.
      */
-    fun setApiClient(profileId: String, clientId: String, clientSecret: String) {
-        requireProfile(profileId)
+    fun addApiClient(
+        systemId: String,
+        backendUri: String,
+        clientId: String,
+        clientSecret: String
+    ): Boolean {
+        return addCredentials(
+            systemId = systemId,
+            backendUri = backendUri,
+            // Push API v3 has no grpc endpoint
+            grpcUri = backendUri,
+            update = { profile -> profile.copy(clientId = clientId, clientSecret = clientSecret) }
+        )
+    }
+
+    private fun addCredentials(
+        systemId: String,
+        backendUri: String,
+        grpcUri: String,
+        update: (Configuration.Profile) -> Configuration.Profile
+    ): Boolean {
+        val existing = configuration.profiles.firstOrNull { it.systemId == systemId && it.backendUri == backendUri }
+        val profile = update(existing ?: Configuration.Profile(systemId = systemId, backendUri = backendUri, grpcUri = grpcUri))
 
         mutateConfiguration {
             configuration.copy(
-                profiles = configuration.profiles.map { profile ->
-                    if (profile.id == profileId) profile.copy(clientId = clientId, clientSecret = clientSecret) else profile
-                }
+                profiles = if (existing != null) {
+                    configuration.profiles.map { if (it.id == profile.id) profile else it }
+                } else {
+                    configuration.profiles + profile
+                },
+                activeProfileId = profile.id
             )
         }
+
+        return existing == null
     }
 
     fun requireProfile(id: String): Configuration.Profile {

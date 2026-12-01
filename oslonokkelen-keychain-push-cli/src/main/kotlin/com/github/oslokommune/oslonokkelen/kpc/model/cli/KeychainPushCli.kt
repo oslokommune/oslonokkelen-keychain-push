@@ -6,12 +6,12 @@ import com.github.ajalt.clikt.core.subcommands
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliOutput
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliService
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.KeychainCliCommand
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.AddLegacyProfileCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.AddProfileCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.ConfigCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.CurrentProfileCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.ListProfilesCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.RemoveProfileCommand
-import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.SetApiClientCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.UseProfileCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.delete.DeleteCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.describe.DescribeSystemCommand
@@ -32,11 +32,11 @@ fun main(args: Array<String>) {
         .subcommands(
             ConfigCommand().subcommands(
                 AddProfileCommand(configurationHandle),
+                AddLegacyProfileCommand(configurationHandle),
                 ListProfilesCommand(out, configurationHandle),
                 RemoveProfileCommand(configurationHandle),
                 CurrentProfileCommand(configurationHandle),
-                UseProfileCommand(configurationHandle),
-                SetApiClientCommand(configurationHandle)
+                UseProfileCommand(configurationHandle)
             ),
             DescribeSystemCommand(out, service),
             SyncCommand(out, service),
