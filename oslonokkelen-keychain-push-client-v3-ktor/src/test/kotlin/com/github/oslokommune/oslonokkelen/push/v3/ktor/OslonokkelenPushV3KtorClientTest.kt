@@ -1,5 +1,6 @@
 package com.github.oslokommune.oslonokkelen.push.v3.ktor
 
+import com.github.oslokommune.oslonokkelen.push.v3.ListEvents
 import com.github.oslokommune.oslonokkelen.push.v3.ListIndex
 import com.github.oslokommune.oslonokkelen.push.v3.PhoneNumber
 import com.github.oslokommune.oslonokkelen.push.v3.PushList
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.net.URI
+import kotlin.time.Instant
 
 internal class OslonokkelenPushV3KtorClientTest {
 
@@ -140,6 +142,45 @@ internal class OslonokkelenPushV3KtorClientTest {
         }
 
         assertNull(client.findList("booking-4711"))
+    }
+
+    @Test
+    fun `The events of a list are read with their times from epoch seconds`() = runTest {
+        val client = clientAnswering {
+            respondJson(
+                HttpStatusCode.OK,
+                """
+                {
+                  "events": [
+                    { "timestamp": 1796116364, "title": "Inviterte +47 12345678" },
+                    { "timestamp": 1796116502, "title": "Knyttet nummer +47 12345678 til Kari Nordmann" }
+                  ]
+                }
+                """
+            )
+        }
+
+        val listEvents = client.findListEvents("booking-4711")
+
+        assertEquals(
+            ListEvents(
+                events = listOf(
+                    ListEvents.Event(timestamp = Instant.parse("2026-12-01T09:12:44Z"), title = "Inviterte +47 12345678"),
+                    ListEvents.Event(timestamp = Instant.parse("2026-12-01T09:15:02Z"), title = "Knyttet nummer +47 12345678 til Kari Nordmann")
+                )
+            ),
+            listEvents
+        )
+        assertEquals("https://backend.example.com/api/push/v3/systems/origo-booking/lists/booking-4711/events", requests.single().url.toString())
+    }
+
+    @Test
+    fun `The events of a list that doesn't exist are found as null`() = runTest {
+        val client = clientAnswering {
+            respondJson(HttpStatusCode.NotFound, """{ "code": "unknown-list", "message": "The system origo-booking has no list 'booking-4711'" }""")
+        }
+
+        assertNull(client.findListEvents("booking-4711"))
     }
 
     @Test

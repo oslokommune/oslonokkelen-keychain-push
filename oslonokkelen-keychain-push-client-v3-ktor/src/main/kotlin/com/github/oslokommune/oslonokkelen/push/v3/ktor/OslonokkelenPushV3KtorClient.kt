@@ -1,5 +1,6 @@
 package com.github.oslokommune.oslonokkelen.push.v3.ktor
 
+import com.github.oslokommune.oslonokkelen.push.v3.ListEvents
 import com.github.oslokommune.oslonokkelen.push.v3.ListIndex
 import com.github.oslokommune.oslonokkelen.push.v3.OslonokkelenPushV3Client
 import com.github.oslokommune.oslonokkelen.push.v3.OslonokkelenPushV3Client.Companion.CLIENT_ID_HEADER_NAME
@@ -49,16 +50,12 @@ class OslonokkelenPushV3KtorClient(
 
     override suspend fun findList(listId: String): PushListState? {
         val response = send(HttpMethod.Get, "lists", listId)
+        return readUnlessUnknownList(response) { body -> PushV3Json.decodeList(body) }
+    }
 
-        if (response.status == HttpStatusCode.NotFound) {
-            val error = errorOf(response)
-            if (error.code == ErrorCode.UNKNOWN_LIST) {
-                return null
-            }
-            throw error
-        }
-
-        return read(response, HttpStatusCode.OK) { body -> PushV3Json.decodeList(body) }
+    override suspend fun findListEvents(listId: String): ListEvents? {
+        val response = send(HttpMethod.Get, "lists", listId, "events")
+        return readUnlessUnknownList(response) { body -> PushV3Json.decodeEvents(body) }
     }
 
     override suspend fun pushList(listId: String, list: PushList): PushResult {
@@ -96,6 +93,21 @@ class OslonokkelenPushV3KtorClient(
                 setBody(TextContent(body, ContentType.Application.Json))
             }
         }
+    }
+
+    /**
+     * Null when backend answers that the system has no such list, as opposed to a 404 for any other reason.
+     */
+    private suspend fun <T> readUnlessUnknownList(response: HttpResponse, decode: (String) -> T): T? {
+        if (response.status == HttpStatusCode.NotFound) {
+            val error = errorOf(response)
+            if (error.code == ErrorCode.UNKNOWN_LIST) {
+                return null
+            }
+            throw error
+        }
+
+        return read(response, HttpStatusCode.OK, decode)
     }
 
     private suspend fun <T> read(response: HttpResponse, expected: HttpStatusCode, decode: (String) -> T): T {

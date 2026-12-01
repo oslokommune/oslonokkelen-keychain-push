@@ -131,6 +131,44 @@ data class ListIndex(
 }
 
 /**
+ * Answer to [OslonokkelenPushV3Client.findListEvents]: what has happened to a list, from its log in backend.
+ *
+ * @property events Oldest first.
+ */
+@Serializable
+data class ListEvents(
+    val events: List<Event>
+) {
+
+    /**
+     * @property timestamp When it happened. Backend has it with whole seconds.
+     * @property title One line saying what happened, in Norwegian, like `Inviterte +47 12345678`.
+     */
+    @Serializable
+    data class Event(
+        @Serializable(with = EpochSecondsSerializer::class)
+        val timestamp: Instant,
+        val title: String
+    )
+}
+
+/**
+ * An event's time, which backend sends as seconds since 1970-01-01T00:00:00Z.
+ */
+internal object EpochSecondsSerializer : KSerializer<Instant> {
+
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("PushV3EpochSeconds", PrimitiveKind.LONG)
+
+    override fun serialize(encoder: Encoder, value: Instant) {
+        encoder.encodeLong(value.epochSeconds)
+    }
+
+    override fun deserialize(decoder: Decoder): Instant {
+        return Instant.fromEpochSeconds(decoder.decodeLong())
+    }
+}
+
+/**
  * Writes a rule's time with whole seconds, like backend answers with it, and reads any ISO local date and time.
  */
 internal object RuleTimeSerializer : KSerializer<LocalDateTime> {

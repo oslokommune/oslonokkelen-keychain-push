@@ -70,6 +70,7 @@ secret (v2) or both, and commands use v3 when the profile has an API client unle
     keychain-pusher lists                             # GET    /lists        the system's lists and their versions
     keychain-pusher push sample-list.yaml             # PUT    /lists/{id}   the same file works with both versions
     keychain-pusher show booking-4711                 # GET    /lists/{id}
+    keychain-pusher events booking-4711               # GET    /lists/{id}/events   v3 only
     keychain-pusher delete booking-4711 --api v2      # DELETE /lists/{id}
 
 The file `push` reads is the body of `PUT /lists/{listId}` in yaml, with the list's `id` added, see

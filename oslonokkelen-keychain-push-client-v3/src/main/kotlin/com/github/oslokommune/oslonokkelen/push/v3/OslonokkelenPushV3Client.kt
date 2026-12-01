@@ -27,6 +27,12 @@ interface OslonokkelenPushV3Client {
     suspend fun findList(listId: String): PushListState?
 
     /**
+     * What has happened to the list, oldest first, or null when the system has no list with that id. Backend keeps the
+     * events of a list for a year.
+     */
+    suspend fun findListEvents(listId: String): ListEvents?
+
+    /**
      * Creates the list or replaces everything about it. Pushing the same list twice has the same effect as pushing it
      * once.
      *

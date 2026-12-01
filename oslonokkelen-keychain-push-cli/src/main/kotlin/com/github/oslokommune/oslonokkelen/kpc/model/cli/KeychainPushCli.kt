@@ -14,6 +14,7 @@ import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.ListPro
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.RemoveProfileCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.UseProfileCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.delete.DeleteCommand
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.events.EventsCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.lists.ListsCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.push.PushCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.show.ShowCommand
@@ -41,6 +42,7 @@ fun main(args: Array<String>) {
             SystemCommand(out, service),
             ListsCommand(out, service),
             ShowCommand(out, service),
+            EventsCommand(out, service),
             PushCommand(out, service),
             DeleteCommand(service),
             CompletionCommand(name = "completion")

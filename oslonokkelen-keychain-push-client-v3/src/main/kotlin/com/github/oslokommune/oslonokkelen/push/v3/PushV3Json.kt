@@ -25,6 +25,8 @@ object PushV3Json {
 
     fun decodeList(body: String): PushListState = decode(body)
 
+    fun decodeEvents(body: String): ListEvents = decode(body)
+
     /**
      * The error in an answer, or null when the body isn't an error in backend's format.
      */
