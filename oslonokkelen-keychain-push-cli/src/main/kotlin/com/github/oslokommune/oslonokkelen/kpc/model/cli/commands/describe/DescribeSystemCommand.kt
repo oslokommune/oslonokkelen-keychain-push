@@ -4,6 +4,8 @@ import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliOutput
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliService
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.apiVersionOption
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.config.Configuration
 
 class DescribeSystemCommand(
     private val out: CliOutput,
@@ -12,27 +14,59 @@ class DescribeSystemCommand(
     name = "describe"
 ) {
 
+    private val api by apiVersionOption()
+
     override fun help(context: Context): String {
         return "Describe your system"
     }
 
     override fun run() {
-        cliService.withNewSession { pushClient ->
-            out.debug("Describing system from ${profile.backendUri}")
-            val description = pushClient.describeSystem()
+        val session = cliService.activeSession(api)
+        out.debug("Describing system from ${session.profile.backendUri} with push API ${session.apiVersion.label}")
 
-            echo("")
-            echo("Name:         ${description.name}")
-            echo("System id:    ${description.id}")
-            echo("Information:  ${description.information}")
+        when (session.apiVersion) {
+            Configuration.ApiVersion.V2 -> session.withV2Client { pushClient ->
+                val description = pushClient.describeSystem()
 
-            if (description.assetIds.isNotEmpty()) {
-                echo("\nAsset ids:")
-                for (assetId in description.assetIds) {
-                    echo(" - ${assetId.id}")
+                out.keyValues {
+                    add("Name", description.name)
+                    add("System id", description.id)
+                    add("Information", description.information)
                 }
-            } else {
-                echo("No asset ids")
+
+                if (description.assetIds.isNotEmpty()) {
+                    out.table(caption = "Assets") {
+                        headers("Asset id")
+                        for (assetId in description.assetIds) {
+                            row(assetId.id)
+                        }
+                    }
+                } else {
+                    echo("No assets")
+                }
+            }
+
+            Configuration.ApiVersion.V3 -> session.withV3Client { pushClient ->
+                val description = pushClient.describeSystem()
+
+                out.keyValues {
+                    add("Name", description.name)
+                    add("System id", description.id)
+                    add("Max members per list", description.limits.maxMembersPerList.toString())
+                    add("Max rules per list", description.limits.maxRulesPerList.toString())
+                    add("Max links per list", description.limits.maxLinksPerList.toString())
+                }
+
+                if (description.assets.isNotEmpty()) {
+                    out.table(caption = "Assets") {
+                        headers("Asset id", "Opens")
+                        for (asset in description.assets) {
+                            row(asset.id, asset.opens.joinToString(", "))
+                        }
+                    }
+                } else {
+                    echo("No assets")
+                }
             }
         }
     }
