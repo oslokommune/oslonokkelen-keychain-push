@@ -689,7 +689,7 @@ val ktorHttpClient = HttpClient(CIO)
 
 // Configure credentials needed for authentication
 val config = OslonokkelenKeychainPushClient.Config(
-        baseUri = URI.create("https://citykey-api.k8s.oslo.kommune.no"),
+        baseUri = URI.create("https://api.prod.citykey.oslo.systems"),
         apiSecret = "pepperkake-pepperkake-123",
         systemId = "your-system-id"
 )

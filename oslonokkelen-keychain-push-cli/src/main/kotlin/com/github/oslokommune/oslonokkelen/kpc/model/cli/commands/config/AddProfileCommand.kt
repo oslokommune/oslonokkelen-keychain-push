@@ -15,12 +15,12 @@ class AddProfileCommand(private val configurationHandle: ConfigurationHandle) : 
     private val backendUri by option(
         "--backend-uri",
         help = "Oslonøkkelen backend http uri"
-    ).default("https://oslonokkelen-backend-api.k8s.oslo.kommune.no")
+    ).default("https://api.prod.citykey.oslo.systems")
 
     private val grpcUri by option(
         "--grpc-uri",
         help = "Oslonøkkelen backend grpc uri"
-    ).default("https://oslonokkelen-backend-api.k8s.oslo.kommune.no")
+    ).default("https://api.prod.citykey.oslo.systems")
 
     private val systemId by option("--system-id", help = "Your system id").required()
 
