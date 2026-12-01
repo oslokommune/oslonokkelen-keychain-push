@@ -30,7 +30,7 @@ class ReportCommand(
     )
 
     override fun help(context: Context): String {
-        return "Write an html report of your system: its assets and what each opens, its lists, and each list's events in a calendar (push API v3 only)"
+        return "Write an html report of your system: its assets and what each opens, its lists, and each list's events and rules in a calendar with an event timeline (push API v3 only)"
     }
 
     override fun run() {

@@ -5,6 +5,7 @@ import com.github.oslokommune.oslonokkelen.push.v3.PhoneNumber
 import com.github.oslokommune.oslonokkelen.push.v3.PushList
 import com.github.oslokommune.oslonokkelen.push.v3.PushListState
 import com.github.oslokommune.oslonokkelen.push.v3.SystemDescription
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import org.assertj.core.api.Assertions.assertThat
@@ -102,9 +103,65 @@ internal class HtmlReportTest {
         assertThat(listView)
             .contains("<h4>November 2026</h4>")
             .contains("<h4>December 2026</h4>")
-            .contains("data-date=\"2026-11-30\" title=\"2 events on 2026-11-30\"")
-            .contains("data-date=\"2026-12-01\" title=\"1 event on 2026-12-01\"")
-            .contains("<tr data-date=\"2026-11-30\"><td class=\"nowrap\">2026-11-30 00:30:00</td>")
+            .contains("data-date=\"2026-11-30\" data-summary=\"Monday 30 November 2026 · 2 events\"")
+            .contains("data-date=\"2026-12-01\" data-summary=\"Tuesday 1 December 2026 · 1 event\"")
+    }
+
+    @Test
+    fun `The timeline groups events by day and calls out the gaps between them`() {
+        val timeline = html.substringAfter("<ol class=\"timeline\">").substringBefore("</section>")
+
+        assertThat(timeline)
+            .contains("<li class=\"tl-day\" data-date=\"2026-11-30\">")
+            .contains("<h4 class=\"tl-date\">Monday 30 November 2026 <span class=\"count\">2 events</span></h4>")
+            .contains("<time datetime=\"2026-11-30T00:30\">00:30:00</time><span class=\"tl-title\">Opprettet listen</span>")
+            .doesNotContain("tl-gap")
+    }
+
+    @Test
+    fun `The calendar marks the days the rules give access, and today`() {
+        val december = html.substringAfter("data-list=\"booking-4711\"").substringAfter("<h4>December 2026</h4>").substringBefore("</div>")
+
+        assertThat(december)
+            .contains("class=\"day has-events level-1 today\" data-date=\"2026-12-01\"")
+            .contains("class=\"day access access-start access-end\" data-date=\"2026-12-15\" data-summary=\"Tuesday 15 December 2026 · no events · access to room-3 15:00–17:00\"")
+    }
+
+    @Test
+    fun `A rule over several days gives access on each of them`() {
+        val rules = listOf(
+            PushList.Rule(asset = "room-3", from = LocalDateTime.parse("2026-12-04T16:00"), until = LocalDateTime.parse("2026-12-07T00:00")),
+            PushList.Rule(asset = "main-entrance", from = LocalDateTime.parse("2026-12-04T16:00"), until = LocalDateTime.parse("2026-12-06T12:00"))
+        )
+
+        val access = HtmlReport.accessPerDay(rules, shownFrom = LocalDate.parse("2026-01-01"), shownUntil = LocalDate.parse("2027-01-01"))
+
+        assertThat(access).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                LocalDate.parse("2026-12-04") to listOf("room-3, main-entrance from 16:00"),
+                LocalDate.parse("2026-12-05") to listOf("room-3, main-entrance all day"),
+                // Ending at midnight gives no access on the 7th
+                LocalDate.parse("2026-12-06") to listOf("room-3 all day", "main-entrance until 12:00")
+            )
+        )
+    }
+
+    @Test
+    fun `Access is only worked out for the days the calendar shows`() {
+        val rules = listOf(
+            PushList.Rule(asset = "room-3", from = LocalDateTime.parse("2020-01-01T00:00"), until = LocalDateTime.parse("2030-01-01T00:00"))
+        )
+
+        val access = HtmlReport.accessPerDay(rules, shownFrom = LocalDate.parse("2026-12-01"), shownUntil = LocalDate.parse("2026-12-03"))
+
+        assertThat(access.keys).containsExactly(LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-02"), LocalDate.parse("2026-12-03"))
+    }
+
+    @Test
+    fun `Lists show whether their rules give access when the report was made`() {
+        val row = html.substringAfter("<tr data-href=\"#/lists/booking-4711\">").substringBefore("</tr>")
+
+        assertThat(row).contains("<span class=\"pill access-upcoming\">Upcoming</span>")
     }
 
     @Test
