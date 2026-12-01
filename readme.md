@@ -66,10 +66,15 @@ secret (v2) or both, and commands use v3 when the profile has an API client unle
 
     keychain-pusher config add --system-id <system> --client-id <id> --client-secret <secret>
     keychain-pusher config add-legacy --system-id <system> --api-secret <secret>   # v2, adds to the same profile
-    keychain-pusher sync --file booking.yaml          # the same file works with both versions
-    keychain-pusher lists
-    keychain-pusher show --id booking-4711
-    keychain-pusher delete --id booking-4711 --api v2
+    keychain-pusher system                            # GET    /             the system, its assets and limits
+    keychain-pusher lists                             # GET    /lists        the system's lists and their versions
+    keychain-pusher push sample-list.yaml             # PUT    /lists/{id}   the same file works with both versions
+    keychain-pusher show booking-4711                 # GET    /lists/{id}
+    keychain-pusher delete booking-4711 --api v2      # DELETE /lists/{id}
+
+The file `push` reads is the body of `PUT /lists/{listId}` in yaml, with the list's `id` added, see
+[sample-list.yaml](oslonokkelen-keychain-push-cli/sample-list.yaml). With `--api v2`, rules with the same `from` and
+`until` are pushed as one permission, and members as recipients.
 
 `./keychain-pusher` runs the cli from this checkout once the jar is built.
 
@@ -84,5 +89,5 @@ snapshot, and sourcing a file avoids starting a JVM in every new shell. It compl
 
 Profile ids and list ids complete from plain-text lists in `~/.config/oslonokkelen/keychain-pusher-completion/`, so
 pressing tab never starts a JVM or calls backend. Profile ids are written whenever the configuration is read or changed.
-List ids are written by `lists`, and kept up to date by `sync` and `delete`, so a list id completes once a command has
+List ids are written by `lists`, and kept up to date by `push` and `delete`, so a list id completes once a command has
 seen it. 

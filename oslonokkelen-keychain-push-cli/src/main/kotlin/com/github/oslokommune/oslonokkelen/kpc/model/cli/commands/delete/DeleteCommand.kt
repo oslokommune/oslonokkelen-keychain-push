@@ -2,8 +2,7 @@ package com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.delete
 
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
-import com.github.ajalt.clikt.parameters.options.option
-import com.github.ajalt.clikt.parameters.options.required
+import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliService
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CompletionLists
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.apiVersionOption
@@ -16,12 +15,12 @@ class DeleteCommand(
     name = "delete"
 ) {
 
-    private val id by option("--id", help = "Id of the list to delete", completionCandidates = CompletionLists.listIds).required()
+    private val id by argument("LIST_ID", help = "Id of the list to delete", completionCandidates = CompletionLists.listIds)
 
     private val api by apiVersionOption()
 
     override fun help(context: Context): String {
-        return "Delete a list, the keys of everyone on it and every invitation not yet used"
+        return "Delete a list, the keys of all its members and guests, and every invitation not yet used"
     }
 
     override fun run() {

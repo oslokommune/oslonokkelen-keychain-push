@@ -1,0 +1,26 @@
+# A list for `keychain-pusher push sample-list.yaml`: the body of PUT /api/push/v3/systems/{systemId}/lists/{listId}
+# with the list's id added. The same file can be pushed with --api v2.
+id: booking-4711
+title: Møterom 3
+description: Ta av deg skoene før du går inn.
+links:
+  - title: Se booking
+    url: https://booking.example.com/bookings/4711
+# One asset from when until when, in the local time where the door is (no offset). Two rooms are two rules.
+rules:
+  - asset: main-entrance
+    from: 2026-12-15T15:00:00
+    until: 2026-12-15T17:00:00
+  - asset: room-3
+    from: 2026-12-15T15:00:00
+    until: 2026-12-15T17:00:00
+# Each new member gets an invitation by SMS. Members left out lose their keys, and so do their guests.
+members:
+  - phoneNumber:
+      countryCode: "47"
+      number: "12345678"
+    canInviteGuests: true
+  - phoneNumber:
+      countryCode: "47"
+      number: "87654321"
+    canInviteGuests: false

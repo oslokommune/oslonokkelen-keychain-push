@@ -1,4 +1,4 @@
-package com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.describe
+package com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.system
 
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
@@ -7,17 +7,17 @@ import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliService
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.apiVersionOption
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.config.Configuration
 
-class DescribeSystemCommand(
+class SystemCommand(
     private val out: CliOutput,
     private val cliService: CliService
 ) : CliktCommand(
-    name = "describe"
+    name = "system"
 ) {
 
     private val api by apiVersionOption()
 
     override fun help(context: Context): String {
-        return "Describe your system"
+        return "Describe your system: its name, the assets rules may use and what each opens, and its limits"
     }
 
     override fun run() {

@@ -14,10 +14,10 @@ import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.ListPro
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.RemoveProfileCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.config.UseProfileCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.delete.DeleteCommand
-import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.describe.DescribeSystemCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.lists.ListsCommand
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.push.PushCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.show.ShowCommand
-import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.sync.SyncCommand
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.system.SystemCommand
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.config.ConfigProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -38,10 +38,10 @@ fun main(args: Array<String>) {
                 CurrentProfileCommand(configurationHandle),
                 UseProfileCommand(configurationHandle)
             ),
-            DescribeSystemCommand(out, service),
-            SyncCommand(out, service),
+            SystemCommand(out, service),
             ListsCommand(out, service),
             ShowCommand(out, service),
+            PushCommand(out, service),
             DeleteCommand(service),
             CompletionCommand(name = "completion")
         )

@@ -8,7 +8,7 @@ import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.apiVersionOption
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.config.Configuration
 
 /**
- * Every list (v2: permission) of the system with its version. The versions of v2 and v3 are different numbers.
+ * The system's lists (v2: permissions), each with its version. The versions of v2 and v3 are different numbers.
  */
 class ListsCommand(
     private val out: CliOutput,
@@ -20,7 +20,7 @@ class ListsCommand(
     private val api by apiVersionOption()
 
     override fun help(context: Context): String {
-        return "List the lists your system has pushed, with their versions"
+        return "Your system's lists, each with its version"
     }
 
     override fun run() {

@@ -2,8 +2,7 @@ package com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.show
 
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
-import com.github.ajalt.clikt.parameters.options.option
-import com.github.ajalt.clikt.parameters.options.required
+import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliException
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliOutput
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliService
@@ -21,12 +20,12 @@ class ShowCommand(
     name = "show"
 ) {
 
-    private val id by option("--id", help = "Id of the list", completionCandidates = CompletionLists.listIds).required()
+    private val id by argument("LIST_ID", help = "Id of the list", completionCandidates = CompletionLists.listIds)
 
     private val api by apiVersionOption()
 
     override fun help(context: Context): String {
-        return "Show a list and where each member is"
+        return "Show a list: what was pushed, its version, and where each member and guest is"
     }
 
     override fun run() {
@@ -34,7 +33,7 @@ class ShowCommand(
 
         when (session.apiVersion) {
             Configuration.ApiVersion.V2 -> session.withV2Client { pushClient ->
-                out.printPermission(id, pushClient.queryState(PermissionListId(id)))
+                out.printV2List(id, pushClient.queryState(PermissionListId(id)))
             }
 
             Configuration.ApiVersion.V3 -> session.withV3Client { pushClient ->
@@ -87,33 +86,38 @@ fun CliOutput.printList(list: PushListState) {
     }
 }
 
-private fun CliOutput.printPermission(id: String, state: PermissionState) {
-    header("Permission $id")
+/**
+ * A v2 permission in the words of v3: recipients are members, pending is invited and confirmed is joined. v2 can't
+ * return the title, the rules or the guests.
+ */
+private fun CliOutput.printV2List(id: String, state: PermissionState) {
+    header("List $id")
     keyValues {
-        add("Version", state.version.toString())
-        add("Information", state.information?.content ?: "-")
+        add("Version", "${state.version} (push API v2, not comparable with v3)")
+        add("Description", state.information?.content ?: "-")
         add("Link", state.link?.let { link -> "${link.title} (${link.uri})" } ?: "-")
     }
 
-    table(caption = "Pending recipients") {
-        headers("Phone number", "Code", "Can share", "Pushed at")
+    table(caption = "Members") {
+        headers("Phone number", "Status", "Code", "Guests", "Invited at", "Joined at", "Name")
         for (recipient in state.pendingRecipients) {
             row(
                 "+${recipient.phoneNumber.countryCode} ${recipient.phoneNumber.phoneNumber}",
+                "invited",
                 recipient.keyCode,
-                if (recipient.canShare) "Yes" else "No",
-                recipient.pushedAt.toString()
+                if (recipient.canShare) "May invite" else "-",
+                recipient.pushedAt.toString(),
+                "-",
+                "-"
             )
         }
-    }
-
-    table(caption = "Confirmed recipients") {
-        headers("Phone number", "Code", "Can share", "Confirmed at", "Name")
         for (recipient in state.confirmedRecipients) {
             row(
                 "+${recipient.phoneNumber.countryCode} ${recipient.phoneNumber.phoneNumber}",
+                "joined",
                 recipient.keyCode ?: "-",
-                if (recipient.canShare) "Yes" else "No",
+                if (recipient.canShare) "May invite" else "-",
+                recipient.pushedAt.toString(),
                 recipient.confirmedAt.toString(),
                 recipient.fullName
             )

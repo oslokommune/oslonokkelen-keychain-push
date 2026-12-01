@@ -34,6 +34,9 @@ class KeychainCliCommand : CliktCommand(
         |
         | Commands use push API v3 when the profile has an API client, and v2 when it doesn't.
         | Give --api v2 or --api v3 to choose.
+        |
+        | Your system pushes lists. A list has a title, rules (one asset, from when until when) and members
+        | (phone numbers). Each new member gets an invitation by SMS, and members may invite guests in the app.
         """.trimMargin()
     }
 
