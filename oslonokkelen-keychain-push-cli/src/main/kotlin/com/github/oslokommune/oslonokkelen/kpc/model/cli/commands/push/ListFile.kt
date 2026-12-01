@@ -1,11 +1,17 @@
 package com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.push
 
+import com.charleskorn.kaml.SingleLineStringStyle
+import com.charleskorn.kaml.Yaml
+import com.charleskorn.kaml.YamlConfiguration
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliException
 import com.github.oslokommune.oslonokkelen.push.PermissionList
 import com.github.oslokommune.oslonokkelen.push.TimeInterval
 import com.github.oslokommune.oslonokkelen.push.v3.PushList
+import com.github.oslokommune.oslonokkelen.push.v3.PushListState
 import kotlinx.serialization.Serializable
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
 
 /**
  * A list as it is written in the yaml file `push` reads: the body of `PUT /lists/{listId}` in push API v3, with the
@@ -55,6 +61,55 @@ data class ListFile(
             if (file.description != null) {
                 additionalInformation(file.description)
             }
+        }
+    }
+
+    /**
+     * The file as yaml, without the fields that are left at their defaults.
+     */
+    fun toYaml(): String {
+        return writer.encodeToString(serializer(), this) + "\n"
+    }
+
+    fun write(path: Path) {
+        try {
+            path.toAbsolutePath().parent?.let { folder -> Files.createDirectories(folder) }
+            Files.writeString(path, toYaml(), Charsets.UTF_8)
+        } catch (ex: Exception) {
+            throw CliException("Failed to write the list to $path: ${ex.message}", ex)
+        }
+    }
+
+    companion object {
+
+        // Strings are quoted only where yaml would read them as something else, like a country code as a number
+        private val writer = Yaml(
+            configuration = YamlConfiguration(
+                encodeDefaults = false,
+                singleLineStringStyle = SingleLineStringStyle.PlainExceptAmbiguous
+            )
+        )
+
+        fun read(path: Path): ListFile {
+            return try {
+                Yaml.default.decodeFromString(serializer(), Files.readString(path, Charsets.UTF_8))
+            } catch (ex: Exception) {
+                throw CliException("Failed to read the list from $path: ${ex.message}", ex)
+            }
+        }
+
+        /**
+         * What was pushed to the list, as a file that pushes it again.
+         */
+        fun from(state: PushListState): ListFile {
+            return ListFile(
+                id = state.id,
+                title = state.title,
+                description = state.description,
+                links = state.links,
+                rules = state.rules,
+                members = state.members.map { member -> PushList.Member(phoneNumber = member.phoneNumber, canInviteGuests = member.canInviteGuests) }
+            )
         }
     }
 }

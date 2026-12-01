@@ -7,6 +7,7 @@ import com.github.ajalt.clikt.parameters.options.option
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliException
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliOutput
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.CliService
+import com.github.oslokommune.oslonokkelen.kpc.model.cli.cli.DataFolder
 import com.github.oslokommune.oslonokkelen.kpc.model.cli.config.Configuration
 import kotlinx.datetime.TimeZone
 import java.io.IOException
@@ -24,7 +25,7 @@ class ReportCommand(
     private val output by option(
         "--output",
         "-o",
-        help = "Where to write the report. Defaults to keychain-report-<system id>.html in the current folder.",
+        help = "Where to write the report. Defaults to data/keychain-report-<system id>.html.",
         completionCandidates = CompletionCandidates.Path
     )
 
@@ -46,8 +47,9 @@ class ReportCommand(
 
         cliService.completionLists.writeLists(session.profile.id, report.lists.map { listReport -> listReport.list.id })
 
-        val path = Paths.get(output ?: "keychain-report-${report.system.id}.html").toAbsolutePath()
+        val path = (output?.let { output -> Paths.get(output) } ?: DataFolder.resolve("keychain-report-${report.system.id}.html")).toAbsolutePath()
         try {
+            Files.createDirectories(path.parent)
             Files.writeString(path, HtmlReport.render(report), Charsets.UTF_8)
         } catch (ex: IOException) {
             throw CliException("Failed to write the report to $path: ${ex.message}", ex)

@@ -88,4 +88,15 @@ internal class ListFileTest {
             .isInstanceOf(CliException::class.java)
             .hasMessageContaining("at most one link")
     }
+
+    @Test
+    fun `A saved list reads back the same, without the fields left at their defaults`() {
+        val bare = list.copy(description = null, links = emptyList())
+        val yaml = bare.toYaml()
+
+        assertThat(yaml).doesNotContain("description", "links")
+        assertThat(yaml).contains("countryCode: \"47\"")
+        assertThat(Yaml.default.decodeFromString(ListFile.serializer(), yaml)).isEqualTo(bare)
+        assertThat(Yaml.default.decodeFromString(ListFile.serializer(), list.toYaml())).isEqualTo(list)
+    }
 }

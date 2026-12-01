@@ -44,6 +44,7 @@ Clikt app (`keychain-pusher`) wired together in `KeychainPushCli.kt`. Config is 
 
 - `CliService.activeSession(api)` resolves the active profile and API version (v3 if the profile has an API client, unless `--api v2` is given). Commands then branch on `session.apiVersion` and call `withV2Client` / `withV3Client`, which also turn client/network exceptions into `CliException` messages.
 - `push` reads a single YAML format (`ListFile`, see `sample-list.yaml`) that is the v3 `PUT /lists/{id}` body plus `id`; `ListFile.toV2()` / `toV3()` convert it for each API.
+- `edit` is the interactive way to change the members of a list: it starts from a `ListFile`, a new list, or (`--list`) the list as backend holds it, runs `MemberMenu` over a `ListEditor` (pure state and diff, no I/O), then offers to save and push. Questions go through `Prompter` so the menu is tested with scripted answers. Both `push` and `edit` push through `CliService.pushList`. `edit` and `report` keep their files in `./data` by default (`DataFolder`; git-ignored, since lists and reports hold phone numbers): a bare name given to `edit` is `data/<name>.yaml`.
 - Tab completion: `./install-zsh-completion` generates a static zsh script (re-run after adding commands/options). Profile and list ids complete from plain-text files in `~/.config/oslonokkelen/keychain-pusher-completion/` maintained by `CompletionLists`, so completion never starts a JVM; commands that learn about list ids (`lists`, `push`, `delete`) keep those files up to date.
 
 ### Docs
