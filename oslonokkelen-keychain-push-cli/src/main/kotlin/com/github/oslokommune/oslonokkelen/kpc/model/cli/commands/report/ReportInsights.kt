@@ -299,6 +299,36 @@ internal class ReportInsight(report: Report) {
         .groupBy({ (asset, _) -> asset }, { (_, insight) -> insight })
 }
 
+/**
+ * What the report calls a type of event.
+ */
+internal val ListEvents.Type.label: String
+    get() = when (this) {
+        ListEvents.Type.LIST_CREATED -> "List created"
+        ListEvents.Type.RULES_CHANGED -> "Rules changed"
+        ListEvents.Type.MEMBER_INVITED -> "Member invited"
+        ListEvents.Type.MEMBER_JOINED -> "Member joined"
+        ListEvents.Type.MEMBER_REMOVED -> "Member removed"
+        ListEvents.Type.MEMBER_CAN_INVITE_GUESTS_CHANGED -> "Guest invites changed"
+        ListEvents.Type.GUEST_JOINED -> "Guest joined"
+        ListEvents.Type.GUEST_REMOVED -> "Guest removed"
+        ListEvents.Type.GUEST_INVITATION_CANCELLED -> "Guest invitation cancelled"
+        ListEvents.Type.OTHER -> "Other"
+        ListEvents.Type.UNKNOWN -> "Unknown"
+    }
+
+/**
+ * The type the way backend writes it, which is what the report's stylesheet and script know it by.
+ */
+internal val ListEvents.Type.cssName: String
+    get() = value ?: "unknown"
+
+/**
+ * Whether the type has an icon of its own. The rest are a plain dot on the timeline.
+ */
+internal val ListEvents.Type.hasIcon: Boolean
+    get() = this != ListEvents.Type.OTHER && this != ListEvents.Type.UNKNOWN
+
 internal fun count(number: Int, thing: String): String {
     return if (number == 1) "1 $thing" else "$number ${thing}s"
 }

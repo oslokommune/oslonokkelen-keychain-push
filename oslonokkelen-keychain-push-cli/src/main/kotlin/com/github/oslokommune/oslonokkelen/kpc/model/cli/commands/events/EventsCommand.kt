@@ -36,9 +36,9 @@ class EventsCommand(
 
                 if (listEvents.events.isNotEmpty()) {
                     out.table(caption = "Events of list $id") {
-                        headers("Time", "Event")
+                        headers("Time", "Type", "Member", "Event")
                         for (event in listEvents.events) {
-                            row(event.timestamp.toString(), event.title)
+                            row(event.timestamp.toString(), event.type.value ?: "unknown", event.member?.toString() ?: "", event.title)
                         }
                     }
                 } else {

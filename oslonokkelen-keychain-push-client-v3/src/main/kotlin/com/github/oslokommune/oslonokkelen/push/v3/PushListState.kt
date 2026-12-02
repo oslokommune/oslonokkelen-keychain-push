@@ -142,14 +142,53 @@ data class ListEvents(
 
     /**
      * @property timestamp When it happened. Backend has it with whole seconds.
-     * @property title One line saying what happened, in Norwegian, like `Inviterte +47 12345678`.
+     * @property title One line saying what happened, in Norwegian, like `Inviterte +47 12345678`. It is for a person
+     * to read and may change, so read nothing out of it.
+     * @property type What kind of thing happened.
+     * @property member Who it happened to, as the phone number the system pushed. For what happened to a guest it
+     * is the member who invited them. Null when the event is about the list itself, and for [Type.OTHER].
      */
     @Serializable
     data class Event(
         @Serializable(with = EpochSecondsSerializer::class)
         val timestamp: Instant,
-        val title: String
+        val title: String,
+        val type: Type = Type.OTHER,
+        val member: PhoneNumber? = null
     )
+
+    /**
+     * What kind of thing happened. [MEMBER_JOINED] and [GUEST_JOINED] are what people did in the app, the rest of
+     * the known types are what a push did.
+     *
+     * @property LIST_CREATED The list was pushed for the first time.
+     * @property RULES_CHANGED A push changed the rules.
+     * @property MEMBER_INVITED A push added a member, and backend sent them an invitation.
+     * @property MEMBER_JOINED Someone entered the code of the member's invitation in the app.
+     * @property MEMBER_REMOVED A push left the member out. Their key is gone, or their invitation was cancelled.
+     * @property MEMBER_CAN_INVITE_GUESTS_CHANGED A push changed the member's `canInviteGuests`.
+     * @property GUEST_JOINED Someone the member invited entered the code of that invitation.
+     * @property GUEST_REMOVED A guest lost their key, because the member who invited them was removed.
+     * @property GUEST_INVITATION_CANCELLED An invitation to a guest that nobody had used was cancelled with the
+     * member who made it.
+     * @property OTHER Anything backend has no type for: what was written before events had types, and what admins
+     * do with the list in Keystudio.
+     * @property UNKNOWN A type this version of the client doesn't know yet.
+     */
+    @Serializable(with = EventTypeSerializer::class)
+    enum class Type(val value: String?) {
+        LIST_CREATED("list-created"),
+        RULES_CHANGED("rules-changed"),
+        MEMBER_INVITED("member-invited"),
+        MEMBER_JOINED("member-joined"),
+        MEMBER_REMOVED("member-removed"),
+        MEMBER_CAN_INVITE_GUESTS_CHANGED("member-can-invite-guests-changed"),
+        GUEST_JOINED("guest-joined"),
+        GUEST_REMOVED("guest-removed"),
+        GUEST_INVITATION_CANCELLED("guest-invitation-cancelled"),
+        OTHER("other"),
+        UNKNOWN(null)
+    }
 }
 
 /**
@@ -225,5 +264,23 @@ internal object StatusSerializer : KSerializer<PushListState.Status> {
     override fun deserialize(decoder: Decoder): PushListState.Status {
         val value = decoder.decodeString()
         return PushListState.Status.entries.firstOrNull { status -> status.value == value } ?: PushListState.Status.UNKNOWN
+    }
+}
+
+/**
+ * Reads a type of event this client doesn't know as [ListEvents.Type.UNKNOWN] instead of failing, as clients are
+ * asked to.
+ */
+internal object EventTypeSerializer : KSerializer<ListEvents.Type> {
+
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("PushV3EventType", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: ListEvents.Type) {
+        encoder.encodeString(value.value ?: "unknown")
+    }
+
+    override fun deserialize(decoder: Decoder): ListEvents.Type {
+        val value = decoder.decodeString()
+        return ListEvents.Type.entries.firstOrNull { type -> type.value == value } ?: ListEvents.Type.UNKNOWN
     }
 }

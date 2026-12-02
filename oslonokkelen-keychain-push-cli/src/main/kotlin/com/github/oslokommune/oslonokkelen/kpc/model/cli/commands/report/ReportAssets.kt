@@ -245,10 +245,34 @@ button.day:hover .day-number { box-shadow: inset 0 0 0 1px var(--muted); }
 .tl-date .count { display: block; font-size: 12px; }
 .tl-events { list-style: none; margin: 0; padding: 2px 0 10px 22px; border-left: 2px solid var(--line); }
 .tl-day:first-child .tl-events { padding-top: 6px; }
-.tl-events li { position: relative; display: flex; gap: 14px; padding: 4px 0; }
-.tl-events li::before { content: ""; position: absolute; left: -29px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); }
+.tl-events li { position: relative; display: flex; gap: 14px; padding: 5px 0; }
+.tl-events .ev-icon { position: absolute; left: -34px; top: 4px; }
+.tl-events .ev-other, .tl-events .ev-unknown { left: -29px; top: 10px; background: var(--surface); }
 .tl-events time { flex: none; color: var(--muted); font: 12px/1.75 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .tl-title { min-width: 0; overflow-wrap: anywhere; }
+.tl-member { margin-left: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* An icon per type of event. A member is a filled person and a guest an outlined one; a tick is joining and a dash is losing access. */
+.ev-icon { --c: var(--muted); --soft: var(--surface); flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--c); background: var(--soft); color: var(--c); }
+.ev-icon::before { content: ""; width: 13px; height: 13px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+/* What people did in the app stands out from what a push did */
+.ev-member-joined, .ev-guest-joined { --c: var(--good); --soft: var(--good-soft); }
+.ev-member-invited { --c: var(--accent); --soft: var(--accent-soft); }
+.ev-other, .ev-unknown { width: 12px; height: 12px; border: 2px solid var(--neutral); }
+.ev-other::before, .ev-unknown::before { content: none; }
+.ev-list-created { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14' stroke-width='2.8'/%3E%3C/g%3E%3C/svg%3E"); }
+.ev-rules-changed { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5V12l3 2'/%3E%3C/g%3E%3C/svg%3E"); }
+.ev-member-invited { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5.5' width='18' height='13' rx='2'/%3E%3Cpath d='M3.6 7.6l8.4 6 8.4-6'/%3E%3C/g%3E%3C/svg%3E"); }
+.ev-member-joined { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='7.5' r='3.9' fill='black' stroke='none'/%3E%3Cpath d='M2 20.5c0-4 3-6.5 7-6.5s7 2.5 7 6.5z' fill='black' stroke='none'/%3E%3Cpath d='M15.6 9l2.3 2.4 4.2-4.9'/%3E%3C/g%3E%3C/svg%3E"); }
+.ev-member-removed { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='7.5' r='3.9' fill='black' stroke='none'/%3E%3Cpath d='M2 20.5c0-4 3-6.5 7-6.5s7 2.5 7 6.5z' fill='black' stroke='none'/%3E%3Cpath d='M16.2 8.5h6.2'/%3E%3C/g%3E%3C/svg%3E"); }
+.ev-member-can-invite-guests-changed { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='17.5' cy='5.5' r='2.7' fill='black' stroke='none'/%3E%3Ccircle cx='6.5' cy='12' r='2.7' fill='black' stroke='none'/%3E%3Ccircle cx='17.5' cy='18.5' r='2.7' fill='black' stroke='none'/%3E%3Cpath d='M8.8 10.7l6.4-3.8M8.8 13.3l6.4 3.8'/%3E%3C/g%3E%3C/svg%3E"); }
+.ev-guest-joined { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='7.5' r='3.1'/%3E%3Cpath d='M2.6 20c0-3.5 2.7-5.7 6.4-5.7s6.4 2.2 6.4 5.7z'/%3E%3Cpath d='M15.6 9l2.3 2.4 4.2-4.9'/%3E%3C/g%3E%3C/svg%3E"); }
+.ev-guest-removed { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='7.5' r='3.1'/%3E%3Cpath d='M2.6 20c0-3.5 2.7-5.7 6.4-5.7s6.4 2.2 6.4 5.7z'/%3E%3Cpath d='M16.2 8.5h6.2'/%3E%3C/g%3E%3C/svg%3E"); }
+.ev-guest-invitation-cancelled { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5.5' width='18' height='13' rx='2'/%3E%3Cpath d='M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6'/%3E%3C/g%3E%3C/svg%3E"); }
+.sub .ev-icon { width: 16px; height: 16px; margin-right: 5px; border-width: 1px; vertical-align: -3px; }
+.sub .ev-icon::before { width: 10px; height: 10px; }
+.type-filter { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.type-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 11px 2px 3px; }
+.type-chip .ev-other, .type-chip .ev-unknown { margin: 5px; }
 .tl-gap { margin: 0 0 0 var(--tl-date); padding: 6px 0 10px 22px; border-left: 2px dashed var(--line); color: var(--muted); font-size: 12px; font-style: italic; }
 
 .page-footer { padding-block: 16px 40px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
@@ -266,7 +290,7 @@ button.day:hover .day-number { box-shadow: inset 0 0 0 1px var(--muted); }
 """
 
 /**
- * The report's script: which view is shown, the filter of the lists, the filter of a list's events by day and by
+ * The report's script: which view is shown, the filter of the lists, the filter of a list's events by day, type and
  * text, and showing and copying the members' codes. Nothing in it reads the address apart from which list to show.
  */
 internal const val REPORT_SCRIPT = """
@@ -327,31 +351,52 @@ internal const val REPORT_SCRIPT = """
     applyListFilter();
   }
 
+  // An event mentions a text when its title has it or it happened to the member with that phone number, which is
+  // how a member's events include what happened to their guests. Phone numbers are found however they are spaced.
+  function mentions(item, text) {
+    var hay = (item.textContent + ' ' + (item.getAttribute('data-member') || '')).toLowerCase();
+    var needle = text.toLowerCase();
+    var squashed = needle.replace(/\s+/g, '');
+    return hay.indexOf(needle) !== -1 || (squashed.length > 0 && hay.replace(/\s+/g, '').indexOf(squashed) !== -1);
+  }
+
+  function clearTypes(view) {
+    each(view, '[data-type-filter]', function (chip) { chip.setAttribute('aria-pressed', 'false'); });
+  }
+
   function applyEventFilter(view) {
     var input = view.querySelector('.event-filter');
     if (!input) { return; }
     var text = input.value.trim();
     var day = view.querySelector('.day.selected');
     var date = day ? day.getAttribute('data-date') : null;
+    var types = [];
+    var typeLabels = [];
+    each(view, '[data-type-filter][aria-pressed="true"]', function (chip) {
+      types.push(chip.getAttribute('data-type-filter'));
+      typeLabels.push(chip.getAttribute('data-label'));
+    });
     var shown = 0;
     each(view, '.tl-day', function (group) {
       var rightDay = !date || group.getAttribute('data-date') === date;
       var shownInGroup = 0;
       each(group, '.tl-events > li', function (item) {
-        var show = rightDay && (!text || item.textContent.toLowerCase().indexOf(text.toLowerCase()) !== -1);
+        var rightType = !types.length || types.indexOf(item.getAttribute('data-type')) !== -1;
+        var show = rightDay && rightType && (!text || mentions(item, text));
         item.hidden = !show;
         if (show) { shownInGroup++; }
       });
       group.hidden = shownInGroup === 0;
       shown += shownInGroup;
     });
-    var filtered = !!(date || text);
+    var filtered = !!(date || text || types.length);
     // Neither the gaps nor a day's number of events say anything true about a part of the events
     each(view, '.tl-gap, .tl-date .count', function (whole) { whole.hidden = filtered; });
 
     var label = view.querySelector('.filter-label');
     var parts = [];
     if (day) { parts.push(day.getAttribute('data-summary')); }
+    if (types.length) { parts.push((text ? '' : shown + (shown === 1 ? ' event: ' : ' events: ')) + typeLabels.join(', ')); }
     if (text) { parts.push(shown + (shown === 1 ? ' event mentions “' : ' events mention “') + text + '”'); }
     label.textContent = parts.length ? parts.join(' · ') : label.getAttribute('data-all');
     view.querySelector('.clear-filter').hidden = !filtered;
@@ -403,7 +448,14 @@ internal const val REPORT_SCRIPT = """
     }
     if (target.closest('.clear-filter')) {
       view.querySelector('.event-filter').value = '';
+      clearTypes(view);
       selectDay(view, null);
+      return;
+    }
+    var typeChip = target.closest('[data-type-filter]');
+    if (typeChip) {
+      typeChip.setAttribute('aria-pressed', typeChip.getAttribute('aria-pressed') !== 'true');
+      applyEventFilter(view);
       return;
     }
     var eventsFor = target.closest('[data-events-for]');
@@ -411,6 +463,7 @@ internal const val REPORT_SCRIPT = """
       var input = view.querySelector('.event-filter');
       if (input) {
         input.value = eventsFor.getAttribute('data-events-for');
+        clearTypes(view);
         selectDay(view, null);
       }
       view.querySelector('.events').scrollIntoView({ behavior: 'smooth' });

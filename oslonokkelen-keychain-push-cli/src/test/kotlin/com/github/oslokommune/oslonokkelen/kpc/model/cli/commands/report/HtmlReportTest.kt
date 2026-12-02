@@ -64,7 +64,27 @@ internal class HtmlReportTest {
         )
     )
 
-    private fun report(list: PushListState, keystudioUri: String? = null): Report {
+    // From before backend said what kind of thing happened
+    private val untypedEvents = listOf(
+        // 23:30 UTC is the next day in Oslo
+        ListEvents.Event(timestamp = Instant.parse("2026-11-29T23:30:00Z"), title = "Opprettet listen"),
+        ListEvents.Event(timestamp = Instant.parse("2026-11-30T09:00:00Z"), title = "Inviterte +47 12345678"),
+        ListEvents.Event(timestamp = Instant.parse("2026-12-01T08:00:00Z"), title = "<b>Endret</b> listen")
+    )
+
+    private val kari = PhoneNumber(countryCode = "47", number = "12345678")
+
+    private val typedEvents = listOf(
+        ListEvents.Event(timestamp = Instant.parse("2026-11-30T09:00:00Z"), title = "Opprettet for første gang (1 nummer)", type = ListEvents.Type.LIST_CREATED),
+        ListEvents.Event(timestamp = Instant.parse("2026-11-30T09:00:00Z"), title = "Inviterte +47 12345678 (kan dele videre)", type = ListEvents.Type.MEMBER_INVITED, member = kari),
+        ListEvents.Event(timestamp = Instant.parse("2026-11-30T09:05:00Z"), title = "Knyttet nummer +47 12345678 til Kari Nordmann", type = ListEvents.Type.MEMBER_JOINED, member = kari),
+        ListEvents.Event(timestamp = Instant.parse("2026-11-30T18:40:00Z"), title = "Ola Nordmann fikk tilgangen delt av Kari Nordmann", type = ListEvents.Type.GUEST_JOINED, member = kari),
+        ListEvents.Event(timestamp = Instant.parse("2026-11-30T19:00:00Z"), title = "Per Hansen fikk tilgangen delt av Kari Nordmann", type = ListEvents.Type.GUEST_JOINED, member = kari),
+        ListEvents.Event(timestamp = Instant.parse("2026-12-01T08:00:00Z"), title = "Kari Nordmann nøs", type = ListEvents.Type.UNKNOWN, member = kari),
+        ListEvents.Event(timestamp = Instant.parse("2026-12-01T09:00:00Z"), title = "Beskrivelsen ble endret i Keystudio")
+    )
+
+    private fun report(list: PushListState, keystudioUri: String? = null, events: List<ListEvents.Event> = untypedEvents): Report {
         return Report(
             keystudioUri = keystudioUri,
             system = system,
@@ -74,18 +94,17 @@ internal class HtmlReportTest {
             lists = listOf(
                 ListReport(
                     list = list,
-                    events = listOf(
-                        // 23:30 UTC is the next day in Oslo
-                        ListEvents.Event(timestamp = Instant.parse("2026-11-29T23:30:00Z"), title = "Opprettet listen"),
-                        ListEvents.Event(timestamp = Instant.parse("2026-11-30T09:00:00Z"), title = "Inviterte +47 12345678"),
-                        ListEvents.Event(timestamp = Instant.parse("2026-12-01T08:00:00Z"), title = "<b>Endret</b> listen")
-                    )
+                    events = events
                 )
             )
         )
     }
 
     private val html = HtmlReport.render(report(list))
+
+    private fun timeline(html: String): String {
+        return html.substringAfter("<ol class=\"timeline\">").substringBefore("</section>")
+    }
 
     private val listRow = html.substringAfter("<tr data-href=\"#/lists/booking-4711\"").substringBefore("</tr>")
 
@@ -135,6 +154,61 @@ internal class HtmlReportTest {
             .contains("<h4 class=\"tl-date\">Monday 30 November 2026 <span class=\"count\">2 events</span></h4>")
             .contains("<time datetime=\"2026-11-30T00:30\">00:30:00</time><span class=\"tl-title\">Opprettet listen</span>")
             .doesNotContain("tl-gap")
+    }
+
+    @Test
+    fun `An event has the icon of its type, and one of a type without an icon is a dot that says so`() {
+        val timeline = timeline(HtmlReport.render(report(list, events = typedEvents)))
+
+        assertThat(timeline)
+            .contains("<li data-type=\"member-joined\" data-member=\"+47 12345678\"><span class=\"ev-icon ev-member-joined\" role=\"img\" aria-label=\"Member joined\" title=\"Member joined\"></span><time")
+            .contains("<li data-type=\"list-created\"><span class=\"ev-icon ev-list-created\" role=\"img\" aria-label=\"List created\" title=\"List created\"></span>")
+            .contains("<li data-type=\"other\"><span class=\"ev-icon ev-other\" role=\"img\" aria-label=\"Other\" title=\"Other\"></span>")
+            .contains("<li data-type=\"unknown\" data-member=\"+47 12345678\"><span class=\"ev-icon ev-unknown\" role=\"img\" aria-label=\"Unknown\" title=\"Unknown\"></span>")
+    }
+
+    @Test
+    fun `Every type of event has an icon in the stylesheet, apart from the two that are dots`() {
+        for (type in ListEvents.Type.entries.filter { type -> type.hasIcon }) {
+            assertThat(REPORT_STYLE).contains(".ev-${type.cssName} { --icon: url(")
+        }
+        assertThat(REPORT_STYLE).doesNotContain(".ev-other { --icon").doesNotContain(".ev-unknown { --icon")
+    }
+
+    @Test
+    fun `What happened to a guest is shown with the member who invited them, which the title doesn't have`() {
+        val timeline = timeline(HtmlReport.render(report(list, events = typedEvents)))
+
+        assertThat(timeline)
+            .contains("<span class=\"tl-title\">Ola Nordmann fikk tilgangen delt av Kari Nordmann <span class=\"tl-member\">+47 12345678</span></span>")
+            .contains("<span class=\"tl-title\">Inviterte +47 12345678 (kan dele videre)</span>")
+    }
+
+    @Test
+    fun `The types of event a list has can be picked above the timeline, with how many there are of each`() {
+        val filter = HtmlReport.render(report(list, events = typedEvents)).substringAfter("<div class=\"type-filter\"").substringBefore("</div>")
+
+        assertThat(filter)
+            .contains("data-type-filter=\"guest-joined\" data-label=\"Guest joined\" aria-pressed=\"false\"><span class=\"ev-icon ev-guest-joined\" aria-hidden=\"true\"></span>Guest joined <span class=\"count\">2</span></button>")
+            .contains("Member joined <span class=\"count\">1</span>")
+            .contains("Other <span class=\"count\">1</span>")
+            .doesNotContain("Rules changed")
+        assertThat(Regex("data-type-filter=\"([a-z-]+)\"").findAll(filter).map { match -> match.groupValues[1] }.toList())
+            .containsExactly("list-created", "member-invited", "member-joined", "guest-joined", "other", "unknown")
+    }
+
+    @Test
+    fun `Events that are all of one type have no types to pick`() {
+        assertThat(html).doesNotContain("class=\"type-filter\"")
+    }
+
+    @Test
+    fun `The last event of a list is shown with its icon in the overview`() {
+        val typed = HtmlReport.render(report(list, events = typedEvents.take(3)))
+
+        assertThat(typed.substringAfter("<td class=\"last-event\">").substringBefore("</td>"))
+            .contains("<span class=\"sub\"><span class=\"ev-icon ev-member-joined\" role=\"img\" aria-label=\"Member joined\" title=\"Member joined\"></span>Knyttet nummer +47 12345678 til Kari Nordmann</span>")
+        assertThat(html.substringAfter("<td class=\"last-event\">").substringBefore("</td>")).doesNotContain("ev-icon")
     }
 
     @Test

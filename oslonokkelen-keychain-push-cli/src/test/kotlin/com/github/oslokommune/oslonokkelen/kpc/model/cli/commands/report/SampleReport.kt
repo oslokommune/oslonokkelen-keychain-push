@@ -20,8 +20,9 @@ import kotlin.time.Instant
 
 /**
  * A made-up system with a bit of everything the report can show: lists that give access now, later and no longer,
- * members who haven't joined, guests, a course of ten evenings, an asset that opens nothing and a list near its
- * limit. [SampleReportTest] writes it to a file to look at.
+ * members who haven't joined, guests, a course of ten evenings, an asset that opens nothing, a list near its limit,
+ * and events of every type next to the ones from before backend gave them types. [SampleReportTest] writes it to a
+ * file to look at.
  */
 internal object SampleReport {
 
@@ -29,6 +30,9 @@ internal object SampleReport {
 
     /** A Tuesday, at 13:00 in Oslo. */
     private val generatedAt = Instant.parse("2026-12-01T12:00:00Z")
+
+    /** Backend says what kind of thing happened from here on. What is older is [ListEvents.Type.OTHER]. */
+    private val typesSince = Instant.parse("2026-10-01T00:00:00Z")
 
     private val names = listOf(
         "Kari Nordmann", "Ola Hansen", "Ingrid Johansen", "Lars Olsen", "Nora Larsen", "Emil Andersen", "Sofie Pedersen", "Jakob Nilsen",
@@ -72,7 +76,13 @@ internal object SampleReport {
                 created = "2026-11-30T09:12",
                 rules = rules("2026-12-15T15:00", "2026-12-15T17:00", "main-entrance", "room-3"),
                 members = listOf(member(4, joinedAfter = 3.minutes, guests = true), member(5)),
-                guests = listOf(guest(4, "Ola Nordmann", "2026-11-30T18:40"))
+                guests = listOf(guest(4, "Ola Nordmann", "2026-11-30T18:40")),
+                more = listOf(
+                    event("2026-11-30T13:05", ListEvents.Type.RULES_CHANGED, "Tilgangen gjelder nå fra 15.12.2026 15:00 til 15.12.2026 17:00"),
+                    event("2026-11-30T13:05", ListEvents.Type.MEMBER_CAN_INVITE_GUESTS_CHANGED, "Invitasjonen til ${phoneNumber(5)} gir ikke lenger lov til å dele tilgangen videre", member = 5),
+                    event("2026-11-30T14:20", ListEvents.Type.MEMBER_REMOVED, "Invitasjonen til ${phoneNumber(7)} ble kansellert", member = 7),
+                    event("2026-11-30T15:02", ListEvents.Type.OTHER, "Beskrivelsen ble endret i Keystudio")
+                )
             ),
             list(
                 id = "booking-4720",
@@ -95,7 +105,16 @@ internal object SampleReport {
                     rules(day.atTime(17, 45).toString(), day.atTime(19, 30).toString(), "gym")
                 },
                 members = (10 until 22).map { number -> member(number, joinedAfter = if (number == 17) null else (number * 7).hours, guests = number % 3 == 0) },
-                guests = listOf(guest(12, "Mari Nordmann", "2026-10-05T19:01"), guest(12, "Per Hansen", "2026-10-12T16:20"), guest(15, "Anne Lie", "2026-11-02T08:44"))
+                guests = listOf(guest(12, "Mari Nordmann", "2026-10-05T19:01"), guest(12, "Per Hansen", "2026-10-12T16:20"), guest(15, "Anne Lie", "2026-11-02T08:44")),
+                // Someone who signed up late, shared the key twice and then left the course
+                more = listOf(
+                    event("2026-11-03T09:00", ListEvents.Type.MEMBER_INVITED, "Inviterte ${phoneNumber(23)} (kan dele videre)", member = 23),
+                    event("2026-11-03T09:26", ListEvents.Type.MEMBER_JOINED, "Knyttet nummer ${phoneNumber(23)} til Jonas Lie", member = 23),
+                    event("2026-11-03T17:31", ListEvents.Type.GUEST_JOINED, "Eva Lie fikk tilgangen delt av Jonas Lie", member = 23),
+                    event("2026-11-17T08:12", ListEvents.Type.MEMBER_REMOVED, "Jonas Lie mistet tilgang", member = 23),
+                    event("2026-11-17T08:12", ListEvents.Type.GUEST_REMOVED, "Eva Lie mistet tilgangen delt av Jonas Lie", member = 23),
+                    event("2026-11-17T08:12", ListEvents.Type.GUEST_INVITATION_CANCELLED, "Invitasjon delt av Jonas Lie ble kansellert", member = 23)
+                )
             ),
             list(
                 id = "tenancy-kontor-2",
@@ -165,6 +184,32 @@ internal object SampleReport {
         return PushListState.Guest(invitedBy = phoneNumber(invitedBy), joinedAt = LocalDateTime.parse(joinedAt).toInstant(oslo), name = name)
     }
 
+    private fun event(
+        at: String,
+        type: ListEvents.Type,
+        title: String,
+        member: Int? = null
+    ): ListEvents.Event {
+        return event(LocalDateTime.parse(at).toInstant(oslo), type, title, member?.let { number -> phoneNumber(number) })
+    }
+
+    /**
+     * An event as backend answers it: with its type and member, or as [ListEvents.Type.OTHER] with neither when it
+     * is from before [typesSince].
+     */
+    private fun event(
+        at: Instant,
+        type: ListEvents.Type,
+        title: String,
+        member: PhoneNumber? = null
+    ): ListEvents.Event {
+        return if (at < typesSince) {
+            ListEvents.Event(timestamp = at, title = title)
+        } else {
+            ListEvents.Event(timestamp = at, title = title, type = type, member = member.takeIf { type != ListEvents.Type.OTHER })
+        }
+    }
+
     private fun list(
         id: String,
         title: String,
@@ -173,7 +218,8 @@ internal object SampleReport {
         members: List<MemberSeed>,
         guests: List<PushListState.Guest> = emptyList(),
         description: String? = null,
-        links: List<PushList.Link> = emptyList()
+        links: List<PushList.Link> = emptyList(),
+        more: List<ListEvents.Event> = emptyList()
     ): ListReport {
         val createdAt = LocalDateTime.parse(created).toInstant(oslo)
 
@@ -191,14 +237,16 @@ internal object SampleReport {
         }
 
         val events = buildList {
-            add(ListEvents.Event(timestamp = createdAt, title = "Opprettet for første gang (${members.size} nummer)"))
+            add(event(createdAt, ListEvents.Type.LIST_CREATED, "Opprettet for første gang (${members.size} nummer)"))
             for (member in listMembers) {
-                add(ListEvents.Event(timestamp = createdAt, title = "Inviterte ${member.phoneNumber}" + if (member.canInviteGuests) " (kan dele videre)" else ""))
-                member.joinedAt?.let { joinedAt -> add(ListEvents.Event(timestamp = joinedAt, title = "Knyttet nummer ${member.phoneNumber} til ${member.name}")) }
+                add(event(createdAt, ListEvents.Type.MEMBER_INVITED, "Inviterte ${member.phoneNumber}" + if (member.canInviteGuests) " (kan dele videre)" else "", member.phoneNumber))
+                member.joinedAt?.let { joinedAt -> add(event(joinedAt, ListEvents.Type.MEMBER_JOINED, "Knyttet nummer ${member.phoneNumber} til ${member.name}", member.phoneNumber)) }
             }
             for (guest in guests) {
-                add(ListEvents.Event(timestamp = guest.joinedAt, title = "${guest.name} ble gjest av ${guest.invitedBy}"))
+                val invitedBy = listMembers.first { member -> member.phoneNumber == guest.invitedBy }
+                add(event(guest.joinedAt, ListEvents.Type.GUEST_JOINED, "${guest.name} fikk tilgangen delt av ${invitedBy.name}", guest.invitedBy))
             }
+            addAll(more)
         }.sortedBy { event -> event.timestamp }
 
         return ListReport(

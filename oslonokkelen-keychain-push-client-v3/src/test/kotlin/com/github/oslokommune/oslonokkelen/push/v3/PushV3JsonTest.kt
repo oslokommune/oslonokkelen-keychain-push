@@ -164,6 +164,57 @@ internal class PushV3JsonTest {
     }
 
     @Test
+    fun `Events are read with what kind of thing happened and the member it happened to`() {
+        val events = PushV3Json.decodeEvents(
+            """
+            {
+              "events": [
+                { "timestamp": 1796116364, "type": "list-created", "title": "Opprettet for første gang (1 nummer)" },
+                { "timestamp": 1796116364, "type": "member-invited", "title": "Inviterte +47 12345678", "member": { "countryCode": "47", "number": "12345678" } },
+                { "timestamp": 1796116800, "type": "guest-joined", "title": "Ola Nordmann fikk tilgangen delt av Kari Nordmann", "member": { "countryCode": "47", "number": "12345678" } }
+              ]
+            }
+            """
+        )
+
+        assertEquals(
+            listOf(
+                ListEvents.Event(timestamp = Instant.parse("2026-12-01T09:12:44Z"), title = "Opprettet for første gang (1 nummer)", type = ListEvents.Type.LIST_CREATED),
+                ListEvents.Event(
+                    timestamp = Instant.parse("2026-12-01T09:12:44Z"),
+                    title = "Inviterte +47 12345678",
+                    type = ListEvents.Type.MEMBER_INVITED,
+                    member = PhoneNumber(countryCode = "47", number = "12345678")
+                ),
+                ListEvents.Event(
+                    timestamp = Instant.parse("2026-12-01T09:20:00Z"),
+                    title = "Ola Nordmann fikk tilgangen delt av Kari Nordmann",
+                    type = ListEvents.Type.GUEST_JOINED,
+                    member = PhoneNumber(countryCode = "47", number = "12345678")
+                )
+            ),
+            events.events
+        )
+    }
+
+    @Test
+    fun `An event of a type the client doesn't know is unknown, and one from a backend without types is other`() {
+        val events = PushV3Json.decodeEvents(
+            """
+            {
+              "events": [
+                { "timestamp": 1796116364, "type": "member-sneezed", "title": "Kari Nordmann nøs", "member": { "countryCode": "47", "number": "12345678" } },
+                { "timestamp": 1796116364, "title": "Inviterte +47 12345678" }
+              ]
+            }
+            """
+        )
+
+        assertEquals(listOf(ListEvents.Type.UNKNOWN, ListEvents.Type.OTHER), events.events.map { event -> event.type })
+        assertEquals(listOf(PhoneNumber(countryCode = "47", number = "12345678"), null), events.events.map { event -> event.member })
+    }
+
+    @Test
     fun `An error answer is read with its code and message`() {
         val error = PushV3Json.decodeError("""{ "code": "invalid-request", "message": "Unknown asset 'room-9'" }""")
 

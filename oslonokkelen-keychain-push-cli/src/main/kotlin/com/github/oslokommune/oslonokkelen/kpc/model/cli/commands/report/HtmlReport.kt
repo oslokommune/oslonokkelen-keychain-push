@@ -1,6 +1,7 @@
 package com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.report
 
 import com.github.oslokommune.oslonokkelen.push.v3.ListEvents
+import com.github.oslokommune.oslonokkelen.push.v3.PhoneNumber
 import com.github.oslokommune.oslonokkelen.push.v3.PushList
 import com.github.oslokommune.oslonokkelen.push.v3.PushListState
 import com.github.oslokommune.oslonokkelen.push.v3.SystemDescription
@@ -394,7 +395,11 @@ internal object HtmlReport {
             append(NONE)
         } else {
             append("<span class=\"nowrap\">").append(instant(lastEvent.timestamp, timeZone)).append("</span>")
-            append("<span class=\"sub\">").append(escape(lastEvent.title)).append("</span>")
+            append("<span class=\"sub\">")
+            if (lastEvent.type.hasIcon) {
+                append(eventIcon(lastEvent.type))
+            }
+            append(escape(lastEvent.title)).append("</span>")
         }
         append("</td>")
         append("</tr>\n")
@@ -968,8 +973,10 @@ internal object HtmlReport {
     }
 
     /**
-     * The events grouped by day, oldest first, with the quiet stretches between them called out. The script filters
-     * them by the day picked in the calendar and by the text typed above them.
+     * The events grouped by day, oldest first, with the quiet stretches between them called out. Each has the icon of
+     * its type, and carries the member it happened to, which is how a member's events include what happened to their
+     * guests. The script filters them by the day picked in the calendar, by the types picked above them and by the
+     * text typed there.
      *
      * @param auditLog Where the list's audit log is in Keystudio, which is where backend has the events from.
      */
@@ -993,7 +1000,9 @@ internal object HtmlReport {
         append("<div class=\"filter-bar\">")
         append("<input type=\"search\" class=\"event-filter\" placeholder=\"Filter events, like a phone number\" aria-label=\"Filter the events\">")
         append("<span class=\"filter-label\" data-all=\"").append(allLabel).append("\">").append(allLabel).append("</span>")
-        append("<button type=\"button\" class=\"clear-filter\" hidden>Show all events</button></div>\n")
+        append("<button type=\"button\" class=\"clear-filter\" hidden>Show all events</button>")
+        typeFilter(events.map { (event, _) -> event.type })
+        append("</div>\n")
         append("<p class=\"empty no-events\" hidden>No events to show.</p>\n")
 
         append("<ol class=\"timeline\">\n")
@@ -1012,14 +1021,61 @@ internal object HtmlReport {
             append(" <span class=\"count\">").append(count(dayEvents.size, "event")).append("</span></h4>\n")
             append("<ol class=\"tl-events\">\n")
             for ((event, time) in dayEvents) {
-                append("<li><time datetime=\"").append(time).append("\">").append(timeSecondsFormat.format(time.time)).append("</time>")
-                append("<span class=\"tl-title\">").append(escape(event.title)).append("</span></li>\n")
+                val member = event.member
+                append("<li data-type=\"").append(event.type.cssName).append("\"")
+                if (member != null) {
+                    append(" data-member=\"").append(escape(member.toString())).append("\"")
+                }
+                append(">").append(eventIcon(event.type))
+                append("<time datetime=\"").append(time).append("\">").append(timeSecondsFormat.format(time.time)).append("</time>")
+                append("<span class=\"tl-title\">").append(escape(event.title))
+                // What happens to a guest is told with names, so the member it belongs to is added
+                if (member != null && !mentions(event.title, member)) {
+                    append(" <span class=\"tl-member\">").append(escape(member.toString())).append("</span>")
+                }
+                append("</span></li>\n")
             }
             append("</ol>\n</li>\n")
         }
         append("</ol>\n")
         append("</div>\n")
         append("</section>\n")
+    }
+
+    /**
+     * One button per type of event the list has, to show only those. They are also what tells the icons apart, so
+     * they are left out only when every event is of the same type.
+     */
+    private fun StringBuilder.typeFilter(types: List<ListEvents.Type>) {
+        val numberOfEach = types.groupingBy { type -> type }.eachCount().toSortedMap()
+        if (numberOfEach.size < 2) {
+            return
+        }
+
+        append("<div class=\"type-filter\" role=\"group\" aria-label=\"Show only\">")
+        for ((type, number) in numberOfEach) {
+            append("<button type=\"button\" class=\"filter type-chip\" data-type-filter=\"").append(type.cssName).append("\" data-label=\"").append(type.label).append("\" aria-pressed=\"false\">")
+            append(eventIcon(type, decorative = true)).append(type.label)
+            append(" <span class=\"count\">").append(number).append("</span></button>")
+        }
+        append("</div>")
+    }
+
+    /**
+     * The mark of a type of event: an icon for the types the report knows, a dot for the rest.
+     *
+     * @param decorative The type is written next to it, so the icon has nothing to add for a screen reader.
+     */
+    private fun eventIcon(type: ListEvents.Type, decorative: Boolean = false): String {
+        val name = if (decorative) "aria-hidden=\"true\"" else "role=\"img\" aria-label=\"${type.label}\" title=\"${type.label}\""
+        return "<span class=\"ev-icon ev-${type.cssName}\" $name></span>"
+    }
+
+    /**
+     * Whether a title has the phone number in it, however it is spaced.
+     */
+    private fun mentions(title: String, phoneNumber: PhoneNumber): Boolean {
+        return title.filterNot(Char::isWhitespace).contains(phoneNumber.toString().filterNot(Char::isWhitespace))
     }
 
     private fun gapText(days: Int): String {

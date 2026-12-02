@@ -152,8 +152,8 @@ internal class OslonokkelenPushV3KtorClientTest {
                 """
                 {
                   "events": [
-                    { "timestamp": 1796116364, "title": "Inviterte +47 12345678" },
-                    { "timestamp": 1796116502, "title": "Knyttet nummer +47 12345678 til Kari Nordmann" }
+                    { "timestamp": 1796116364, "type": "member-invited", "title": "Inviterte +47 12345678", "member": { "countryCode": "47", "number": "12345678" } },
+                    { "timestamp": 1796116502, "type": "member-joined", "title": "Knyttet nummer +47 12345678 til Kari Nordmann", "member": { "countryCode": "47", "number": "12345678" } }
                   ]
                 }
                 """
@@ -161,12 +161,13 @@ internal class OslonokkelenPushV3KtorClientTest {
         }
 
         val listEvents = client.findListEvents("booking-4711")
+        val member = PhoneNumber(countryCode = "47", number = "12345678")
 
         assertEquals(
             ListEvents(
                 events = listOf(
-                    ListEvents.Event(timestamp = Instant.parse("2026-12-01T09:12:44Z"), title = "Inviterte +47 12345678"),
-                    ListEvents.Event(timestamp = Instant.parse("2026-12-01T09:15:02Z"), title = "Knyttet nummer +47 12345678 til Kari Nordmann")
+                    ListEvents.Event(timestamp = Instant.parse("2026-12-01T09:12:44Z"), title = "Inviterte +47 12345678", type = ListEvents.Type.MEMBER_INVITED, member = member),
+                    ListEvents.Event(timestamp = Instant.parse("2026-12-01T09:15:02Z"), title = "Knyttet nummer +47 12345678 til Kari Nordmann", type = ListEvents.Type.MEMBER_JOINED, member = member)
                 )
             ),
             listEvents
