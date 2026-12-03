@@ -20,6 +20,7 @@ import kotlin.time.Instant
  * @property rules Sorted by `from` and then by asset.
  * @property members Sorted by phone number.
  * @property guests People a member invited in the app, once they have joined. Sorted by when they joined.
+ * @property sourceVersion The one pushed with the list, see [PushList.sourceVersion]. Null when the last push had none.
  */
 @Serializable
 data class PushListState(
@@ -30,7 +31,8 @@ data class PushListState(
     val links: List<PushList.Link> = emptyList(),
     val rules: List<PushList.Rule> = emptyList(),
     val members: List<Member> = emptyList(),
-    val guests: List<Guest> = emptyList()
+    val guests: List<Guest> = emptyList(),
+    val sourceVersion: String? = null
 ) {
 
     /**
@@ -116,17 +118,23 @@ data class SystemDescription(
 }
 
 /**
- * Answer to [OslonokkelenPushV3Client.listLists]: every list of the system with its version, sorted by id.
+ * Answer to [OslonokkelenPushV3Client.listLists]: every list of the system with its version and source version, sorted
+ * by id.
  */
 @Serializable
 data class ListIndex(
     val lists: List<Entry>
 ) {
 
+    /**
+     * @property sourceVersion The one pushed with the list, see [PushList.sourceVersion]. Null when the last push had
+     * none. Compare it with your own to find the lists to push again.
+     */
     @Serializable
     data class Entry(
         val id: String,
-        val version: Long
+        val version: Long,
+        val sourceVersion: String? = null
     )
 }
 

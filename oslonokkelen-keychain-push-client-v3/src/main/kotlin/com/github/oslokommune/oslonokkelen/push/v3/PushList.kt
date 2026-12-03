@@ -14,6 +14,9 @@ import kotlinx.serialization.Serializable
  * @property description Markdown shown in the app.
  * @property rules When each asset opens for everyone on the list. At least one.
  * @property members The phone numbers that get an invitation by SMS. At least one, each number once.
+ * @property sourceVersion Your own version of the list, or a checksum of it: at most 64 visible ASCII characters (no
+ * spaces). Backend never reads it, only answers with it in [ListIndex], so you can push only the lists whose source
+ * version differs from what you have. Leaving it out removes it.
  */
 @Serializable
 data class PushList(
@@ -21,7 +24,8 @@ data class PushList(
     val description: String? = null,
     val links: List<Link> = emptyList(),
     val rules: List<Rule>,
-    val members: List<Member>
+    val members: List<Member>,
+    val sourceVersion: String? = null
 ) {
 
     /**

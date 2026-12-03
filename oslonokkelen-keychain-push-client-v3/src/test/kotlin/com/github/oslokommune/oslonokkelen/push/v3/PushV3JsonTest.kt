@@ -140,6 +140,42 @@ internal class PushV3JsonTest {
     }
 
     @Test
+    fun `A list is written with its source version`() {
+        val list = PushList(
+            title = "Møterom 3",
+            rules = listOf(PushList.Rule(asset = "room-3", from = LocalDateTime.parse("2026-12-15T15:00"), until = LocalDateTime.parse("2026-12-15T17:00"))),
+            members = listOf(PushList.Member(phoneNumber = PhoneNumber(countryCode = "47", number = "12345678"), canInviteGuests = false)),
+            sourceVersion = "booking-4711-rev-12"
+        )
+
+        assertJsonEquals(
+            """
+            {
+              "title": "Møterom 3",
+              "rules": [{ "asset": "room-3", "from": "2026-12-15T15:00:00", "until": "2026-12-15T17:00:00" }],
+              "members": [{ "phoneNumber": { "countryCode": "47", "number": "12345678" }, "canInviteGuests": false }],
+              "sourceVersion": "booking-4711-rev-12"
+            }
+            """,
+            PushV3Json.encode(list)
+        )
+    }
+
+    @Test
+    fun `The lists are read with their source version, which a list can be without`() {
+        val index = PushV3Json.decodeIndex("""{ "lists": [{ "id": "booking-4711", "version": 2, "sourceVersion": "booking-4711-rev-12" }, { "id": "booking-4712", "version": 1 }] }""")
+
+        assertEquals(listOf(ListIndex.Entry("booking-4711", 2, "booking-4711-rev-12"), ListIndex.Entry("booking-4712", 1, null)), index.lists)
+    }
+
+    @Test
+    fun `A list is read with its source version`() {
+        val list = PushV3Json.decodeList("""{ "id": "booking-4711", "version": 2, "title": "Møterom 3", "sourceVersion": "booking-4711-rev-12" }""")
+
+        assertEquals("booking-4711-rev-12", list.sourceVersion)
+    }
+
+    @Test
     fun `A property the client doesn't know is ignored, and so is a status it doesn't know`() {
         val list = PushV3Json.decodeList(
             """
