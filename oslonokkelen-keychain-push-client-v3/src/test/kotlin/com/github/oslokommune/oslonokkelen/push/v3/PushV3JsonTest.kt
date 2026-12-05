@@ -207,6 +207,7 @@ internal class PushV3JsonTest {
               "events": [
                 { "timestamp": 1796116364, "type": "list-created", "title": "Opprettet for første gang (1 nummer)" },
                 { "timestamp": 1796116364, "type": "member-invited", "title": "Inviterte +47 12345678", "member": { "countryCode": "47", "number": "12345678" } },
+                { "timestamp": 1796116500, "type": "guest-invited", "title": "Kari Nordmann laget en invitasjon for å dele tilgangen", "member": { "countryCode": "47", "number": "12345678" } },
                 { "timestamp": 1796116800, "type": "guest-joined", "title": "Ola Nordmann fikk tilgangen delt av Kari Nordmann", "member": { "countryCode": "47", "number": "12345678" } }
               ]
             }
@@ -220,6 +221,12 @@ internal class PushV3JsonTest {
                     timestamp = Instant.parse("2026-12-01T09:12:44Z"),
                     title = "Inviterte +47 12345678",
                     type = ListEvents.Type.MEMBER_INVITED,
+                    member = PhoneNumber(countryCode = "47", number = "12345678")
+                ),
+                ListEvents.Event(
+                    timestamp = Instant.parse("2026-12-01T09:15:00Z"),
+                    title = "Kari Nordmann laget en invitasjon for å dele tilgangen",
+                    type = ListEvents.Type.GUEST_INVITED,
                     member = PhoneNumber(countryCode = "47", number = "12345678")
                 ),
                 ListEvents.Event(

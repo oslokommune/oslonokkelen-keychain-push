@@ -310,6 +310,7 @@ internal val ListEvents.Type.label: String
         ListEvents.Type.MEMBER_JOINED -> "Member joined"
         ListEvents.Type.MEMBER_REMOVED -> "Member removed"
         ListEvents.Type.MEMBER_CAN_INVITE_GUESTS_CHANGED -> "Guest invites changed"
+        ListEvents.Type.GUEST_INVITED -> "Guest invited"
         ListEvents.Type.GUEST_JOINED -> "Guest joined"
         ListEvents.Type.GUEST_REMOVED -> "Guest removed"
         ListEvents.Type.GUEST_INVITATION_CANCELLED -> "Guest invitation cancelled"

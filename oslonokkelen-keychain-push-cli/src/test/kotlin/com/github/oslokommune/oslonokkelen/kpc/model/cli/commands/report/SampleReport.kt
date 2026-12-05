@@ -110,7 +110,9 @@ internal object SampleReport {
                 more = listOf(
                     event("2026-11-03T09:00", ListEvents.Type.MEMBER_INVITED, "Inviterte ${phoneNumber(23)} (kan dele videre)", member = 23),
                     event("2026-11-03T09:26", ListEvents.Type.MEMBER_JOINED, "Knyttet nummer ${phoneNumber(23)} til Jonas Lie", member = 23),
+                    event("2026-11-03T17:05", ListEvents.Type.GUEST_INVITED, "Jonas Lie laget en invitasjon for å dele tilgangen", member = 23),
                     event("2026-11-03T17:31", ListEvents.Type.GUEST_JOINED, "Eva Lie fikk tilgangen delt av Jonas Lie", member = 23),
+                    event("2026-11-10T20:14", ListEvents.Type.GUEST_INVITED, "Jonas Lie laget en invitasjon for å dele tilgangen", member = 23),
                     event("2026-11-17T08:12", ListEvents.Type.MEMBER_REMOVED, "Jonas Lie mistet tilgang", member = 23),
                     event("2026-11-17T08:12", ListEvents.Type.GUEST_REMOVED, "Eva Lie mistet tilgangen delt av Jonas Lie", member = 23),
                     event("2026-11-17T08:12", ListEvents.Type.GUEST_INVITATION_CANCELLED, "Invitasjon delt av Jonas Lie ble kansellert", member = 23)
@@ -244,6 +246,7 @@ internal object SampleReport {
             }
             for (guest in guests) {
                 val invitedBy = listMembers.first { member -> member.phoneNumber == guest.invitedBy }
+                add(event(guest.joinedAt - 25.minutes, ListEvents.Type.GUEST_INVITED, "${invitedBy.name} laget en invitasjon for å dele tilgangen", guest.invitedBy))
                 add(event(guest.joinedAt, ListEvents.Type.GUEST_JOINED, "${guest.name} fikk tilgangen delt av ${invitedBy.name}", guest.invitedBy))
             }
             addAll(more)

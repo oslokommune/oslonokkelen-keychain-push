@@ -166,8 +166,8 @@ data class ListEvents(
     )
 
     /**
-     * What kind of thing happened. [MEMBER_JOINED] and [GUEST_JOINED] are what people did in the app, the rest of
-     * the known types are what a push did.
+     * What kind of thing happened. [MEMBER_JOINED], [GUEST_INVITED] and [GUEST_JOINED] are what people did in the
+     * app, and [GUEST_INVITATION_CANCELLED] is either. The rest of the known types are what a push did.
      *
      * @property LIST_CREATED The list was pushed for the first time.
      * @property RULES_CHANGED A push changed the rules.
@@ -175,10 +175,12 @@ data class ListEvents(
      * @property MEMBER_JOINED Someone entered the code of the member's invitation in the app.
      * @property MEMBER_REMOVED A push left the member out. Their key is gone, or their invitation was cancelled.
      * @property MEMBER_CAN_INVITE_GUESTS_CHANGED A push changed the member's `canInviteGuests`.
+     * @property GUEST_INVITED The member made an invitation in the app to share their access with a guest. The guest
+     * is not known until they join, so the event is about the member who made it.
      * @property GUEST_JOINED Someone the member invited entered the code of that invitation.
      * @property GUEST_REMOVED A guest lost their key, because the member who invited them was removed.
-     * @property GUEST_INVITATION_CANCELLED An invitation to a guest that nobody had used was cancelled with the
-     * member who made it.
+     * @property GUEST_INVITATION_CANCELLED An invitation to a guest that nobody had used was cancelled, by the member
+     * who made it in the app or because a push left that member out.
      * @property OTHER Anything backend has no type for: what was written before events had types, and what admins
      * do with the list in Keystudio.
      * @property UNKNOWN A type this version of the client doesn't know yet.
@@ -191,6 +193,7 @@ data class ListEvents(
         MEMBER_JOINED("member-joined"),
         MEMBER_REMOVED("member-removed"),
         MEMBER_CAN_INVITE_GUESTS_CHANGED("member-can-invite-guests-changed"),
+        GUEST_INVITED("guest-invited"),
         GUEST_JOINED("guest-joined"),
         GUEST_REMOVED("guest-removed"),
         GUEST_INVITATION_CANCELLED("guest-invitation-cancelled"),
