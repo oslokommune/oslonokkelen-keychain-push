@@ -241,6 +241,38 @@ internal class PushV3JsonTest {
     }
 
     @Test
+    fun `What became of an invitation SMS is read as delivered or failed, with the member it was sent to`() {
+        val events = PushV3Json.decodeEvents(
+            """
+            {
+              "events": [
+                { "timestamp": 1796116410, "type": "member-invitation-delivered", "title": "SMS-en med invitasjonen ble levert", "member": { "countryCode": "47", "number": "12345678" } },
+                { "timestamp": 1796116440, "type": "member-invitation-failed", "title": "SMS-en med invitasjonen kunne ikke leveres", "member": { "countryCode": "47", "number": "87654321" } }
+              ]
+            }
+            """
+        )
+
+        assertEquals(
+            listOf(
+                ListEvents.Event(
+                    timestamp = Instant.parse("2026-12-01T09:13:30Z"),
+                    title = "SMS-en med invitasjonen ble levert",
+                    type = ListEvents.Type.MEMBER_INVITATION_DELIVERED,
+                    member = PhoneNumber(countryCode = "47", number = "12345678")
+                ),
+                ListEvents.Event(
+                    timestamp = Instant.parse("2026-12-01T09:14:00Z"),
+                    title = "SMS-en med invitasjonen kunne ikke leveres",
+                    type = ListEvents.Type.MEMBER_INVITATION_FAILED,
+                    member = PhoneNumber(countryCode = "47", number = "87654321")
+                )
+            ),
+            events.events
+        )
+    }
+
+    @Test
     fun `An event of a type the client doesn't know is unknown, and one from a backend without types is other`() {
         val events = PushV3Json.decodeEvents(
             """

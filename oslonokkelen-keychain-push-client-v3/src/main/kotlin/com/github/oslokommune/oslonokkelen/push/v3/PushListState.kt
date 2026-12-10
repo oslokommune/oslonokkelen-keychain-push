@@ -167,7 +167,8 @@ data class ListEvents(
 
     /**
      * What kind of thing happened. [MEMBER_JOINED], [GUEST_INVITED] and [GUEST_JOINED] are what people did in the
-     * app, and [GUEST_INVITATION_CANCELLED] is either. The rest of the known types are what a push did.
+     * app, and [GUEST_INVITATION_CANCELLED] is either. [MEMBER_INVITATION_DELIVERED] and [MEMBER_INVITATION_FAILED] are
+     * what backend heard about the SMS it sent. The rest of the known types are what a push did.
      *
      * @property LIST_CREATED The list was pushed for the first time.
      * @property RULES_CHANGED A push changed the rules.
@@ -175,6 +176,11 @@ data class ListEvents(
      * @property MEMBER_JOINED Someone entered the code of the member's invitation in the app.
      * @property MEMBER_REMOVED A push left the member out. Their key is gone, or their invitation was cancelled.
      * @property MEMBER_CAN_INVITE_GUESTS_CHANGED A push changed the member's `canInviteGuests`.
+     * @property MEMBER_INVITATION_DELIVERED The SMS with the code of the member's invitation, or a reminder of it,
+     * reached their phone. The title says which.
+     * @property MEMBER_INVITATION_FAILED The SMS with the code of the member's invitation, or a reminder of it, could
+     * not be sent, or the phone company reported that it never reached the phone. The title says which. The member has
+     * no code unless the system gives it to them some other way, such as from [PushListState.Member.code].
      * @property GUEST_INVITED The member made an invitation in the app to share their access with a guest. The guest
      * is not known until they join, so the event is about the member who made it.
      * @property GUEST_JOINED Someone the member invited entered the code of that invitation.
@@ -193,6 +199,8 @@ data class ListEvents(
         MEMBER_JOINED("member-joined"),
         MEMBER_REMOVED("member-removed"),
         MEMBER_CAN_INVITE_GUESTS_CHANGED("member-can-invite-guests-changed"),
+        MEMBER_INVITATION_DELIVERED("member-invitation-delivered"),
+        MEMBER_INVITATION_FAILED("member-invitation-failed"),
         GUEST_INVITED("guest-invited"),
         GUEST_JOINED("guest-joined"),
         GUEST_REMOVED("guest-removed"),

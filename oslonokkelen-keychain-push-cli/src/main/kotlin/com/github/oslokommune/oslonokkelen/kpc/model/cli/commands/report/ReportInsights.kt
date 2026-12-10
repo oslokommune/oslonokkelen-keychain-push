@@ -157,6 +157,7 @@ internal class ListInsight(
                 add(finding(Finding.Severity.WARNING, "The list has no rules", "It gives access to nothing."))
             }
             addAll(assetFindings(system))
+            undeliveredFinding()?.let { finding -> add(finding) }
             waitingFinding()?.let { finding -> add(finding) }
             addAll(limitFindings(system.limits))
 
@@ -218,6 +219,25 @@ internal class ListInsight(
                 else -> null
             }
         }
+    }
+
+    /**
+     * Members who haven't joined, and whose latest invitation SMS failed. A new invitation after that, when the member
+     * was removed and pushed again, has an SMS that hasn't failed yet, and a reminder that got through makes up for it.
+     */
+    private fun undeliveredFinding(): Finding? {
+        val sms = setOf(ListEvents.Type.MEMBER_INVITED, ListEvents.Type.MEMBER_INVITATION_DELIVERED, ListEvents.Type.MEMBER_INVITATION_FAILED)
+        val latest = events.filter { event -> event.type in sms && event.member != null }.associateBy { event -> event.member }
+        val undelivered = waiting.map { member -> member.phoneNumber }.filter { phoneNumber -> latest[phoneNumber]?.type == ListEvents.Type.MEMBER_INVITATION_FAILED }
+
+        if (undelivered.isEmpty()) {
+            return null
+        }
+        return finding(
+            Finding.Severity.PROBLEM,
+            "The invitation SMS to ${undelivered.joinToString(", ")} didn't arrive",
+            "${if (undelivered.size == 1) "The member has" else "They have"} no code to join with unless it is given to them some other way. The members table has the codes."
+        )
     }
 
     private fun waitingFinding(): Finding? {
@@ -310,6 +330,8 @@ internal val ListEvents.Type.label: String
         ListEvents.Type.MEMBER_JOINED -> "Member joined"
         ListEvents.Type.MEMBER_REMOVED -> "Member removed"
         ListEvents.Type.MEMBER_CAN_INVITE_GUESTS_CHANGED -> "Guest invites changed"
+        ListEvents.Type.MEMBER_INVITATION_DELIVERED -> "Invitation delivered"
+        ListEvents.Type.MEMBER_INVITATION_FAILED -> "Invitation not delivered"
         ListEvents.Type.GUEST_INVITED -> "Guest invited"
         ListEvents.Type.GUEST_JOINED -> "Guest joined"
         ListEvents.Type.GUEST_REMOVED -> "Guest removed"

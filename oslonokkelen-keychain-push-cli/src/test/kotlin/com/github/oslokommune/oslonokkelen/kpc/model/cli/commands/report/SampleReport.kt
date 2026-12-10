@@ -20,7 +20,7 @@ import kotlin.time.Instant
 
 /**
  * A made-up system with a bit of everything the report can show: lists that give access now, later and no longer,
- * members who haven't joined, guests, a course of ten evenings, an asset that opens nothing, a list near its limit,
+ * members who haven't joined, an invitation SMS that didn't arrive, guests, a course of ten evenings, an asset that opens nothing, a list near its limit,
  * and events of every type next to the ones from before backend gave them types. [SampleReportTest] writes it to a
  * file to look at.
  */
@@ -78,6 +78,7 @@ internal object SampleReport {
                 members = listOf(member(4, joinedAfter = 3.minutes, guests = true), member(5)),
                 guests = listOf(guest(4, "Ola Nordmann", "2026-11-30T18:40")),
                 more = listOf(
+                    event("2026-11-30T09:13", ListEvents.Type.MEMBER_INVITATION_DELIVERED, "SMS-en med invitasjonen ble levert", member = 5),
                     event("2026-11-30T13:05", ListEvents.Type.RULES_CHANGED, "Tilgangen gjelder nå fra 15.12.2026 15:00 til 15.12.2026 17:00"),
                     event("2026-11-30T13:05", ListEvents.Type.MEMBER_CAN_INVITE_GUESTS_CHANGED, "Invitasjonen til ${phoneNumber(5)} gir ikke lenger lov til å dele tilgangen videre", member = 5),
                     event("2026-11-30T14:20", ListEvents.Type.MEMBER_REMOVED, "Invitasjonen til ${phoneNumber(7)} ble kansellert", member = 7),
@@ -89,7 +90,8 @@ internal object SampleReport {
                 title = "Verksted, helgeleie",
                 created = "2026-12-01T08:30",
                 rules = rules("2026-12-19T16:00", "2026-12-21T10:00", "main-entrance", "workshop"),
-                members = listOf(member(6, guests = true))
+                members = listOf(member(6, guests = true)),
+                more = listOf(event("2026-12-01T08:31", ListEvents.Type.MEMBER_INVITATION_FAILED, "SMS-en med invitasjonen kunne ikke leveres", member = 6))
             ),
             list(
                 id = "course-yoga-h26",
@@ -131,7 +133,13 @@ internal object SampleReport {
                 title = "Badstue, kveldsleie",
                 created = "2026-11-30T20:05",
                 rules = rules("2026-12-01T16:00", "2026-12-01T22:00", "main-entrance", "sauna"),
-                members = listOf(member(40), member(41, joinedAfter = 10.minutes))
+                members = listOf(member(40), member(41, joinedAfter = 10.minutes)),
+                // The invitation didn't arrive, and the reminder the next morning did
+                more = listOf(
+                    event("2026-11-30T20:06", ListEvents.Type.MEMBER_INVITATION_FAILED, "SMS-en med invitasjonen kunne ikke leveres", member = 40),
+                    event("2026-11-30T20:06", ListEvents.Type.MEMBER_INVITATION_DELIVERED, "SMS-en med invitasjonen ble levert", member = 41),
+                    event("2026-12-01T10:00", ListEvents.Type.MEMBER_INVITATION_DELIVERED, "Påminnelsen ble levert", member = 40)
+                )
             ),
             list(
                 id = "membership-verksted",

@@ -1,5 +1,6 @@
 package com.github.oslokommune.oslonokkelen.kpc.model.cli.commands.report
 
+import com.github.oslokommune.oslonokkelen.push.v3.ListEvents
 import com.github.oslokommune.oslonokkelen.push.v3.PhoneNumber
 import com.github.oslokommune.oslonokkelen.push.v3.PushList
 import com.github.oslokommune.oslonokkelen.push.v3.PushListState
@@ -104,6 +105,34 @@ internal class ReportInsightsTest {
     }
 
     @Test
+    fun `A member who hasn't joined and whose latest invitation SMS failed is a problem, even when access starts in a week`() {
+        val findings = findings(
+            list(
+                "later",
+                rules = listOf(rule("room-3", "2026-12-08T10:00", "2026-12-08T12:00")),
+                members = listOf(member("11111111", joined = true), member("22222222", joined = false), member("33333333", joined = false), member("44444444", joined = false))
+            ),
+            events = listOf(
+                event("2026-11-30T09:00:00Z", ListEvents.Type.MEMBER_INVITED, "11111111"),
+                event("2026-11-30T09:00:00Z", ListEvents.Type.MEMBER_INVITED, "22222222"),
+                event("2026-11-30T09:00:00Z", ListEvents.Type.MEMBER_INVITED, "33333333"),
+                event("2026-11-30T09:00:00Z", ListEvents.Type.MEMBER_INVITED, "44444444"),
+                event("2026-11-30T09:01:00Z", ListEvents.Type.MEMBER_INVITATION_FAILED, "11111111"),
+                event("2026-11-30T09:01:00Z", ListEvents.Type.MEMBER_INVITATION_FAILED, "22222222"),
+                event("2026-11-30T09:01:00Z", ListEvents.Type.MEMBER_INVITATION_FAILED, "33333333"),
+                event("2026-11-30T09:01:00Z", ListEvents.Type.MEMBER_INVITATION_FAILED, "44444444"),
+                // A reminder that arrived, and a new invitation after the member was pushed again
+                event("2026-12-01T09:00:00Z", ListEvents.Type.MEMBER_INVITATION_DELIVERED, "33333333"),
+                event("2026-12-01T10:00:00Z", ListEvents.Type.MEMBER_REMOVED, "44444444"),
+                event("2026-12-01T10:05:00Z", ListEvents.Type.MEMBER_INVITED, "44444444")
+            )
+        )
+
+        assertThat(findings.single().title).isEqualTo("The invitation SMS to +47 22222222 didn't arrive")
+        assertThat(findings.single().severity).isEqualTo(Finding.Severity.PROBLEM)
+    }
+
+    @Test
     fun `A rule that opens no door is a problem, until it has ended`() {
         val findings = findings(
             list(
@@ -173,6 +202,10 @@ internal class ReportInsightsTest {
     }
 
     private fun insight(vararg lists: PushListState): ReportInsight {
+        return insight(lists.map { list -> ListReport(list = list, events = emptyList()) })
+    }
+
+    private fun insight(lists: List<ListReport>): ReportInsight {
         return ReportInsight(
             Report(
                 system = system,
@@ -180,13 +213,21 @@ internal class ReportInsightsTest {
                 // 13:00 in Oslo
                 generatedAt = Instant.parse("2026-12-01T12:00:00Z"),
                 timeZone = TimeZone.of("Europe/Oslo"),
-                lists = lists.map { list -> ListReport(list = list, events = emptyList()) }
+                lists = lists
             )
         )
     }
 
     private fun findings(list: PushListState): List<Finding> {
         return insight(list).findings
+    }
+
+    private fun findings(list: PushListState, events: List<ListEvents.Event>): List<Finding> {
+        return insight(listOf(ListReport(list = list, events = events))).findings
+    }
+
+    private fun event(at: String, type: ListEvents.Type, member: String): ListEvents.Event {
+        return ListEvents.Event(timestamp = Instant.parse(at), title = type.label, type = type, member = PhoneNumber(countryCode = "47", number = member))
     }
 
     private fun list(id: String, rules: List<PushList.Rule>, members: List<PushListState.Member> = listOf(member("12345678", joined = true))): PushListState {
