@@ -4,7 +4,7 @@ asciidoc = "4.0.5"
 asciidocj = "3.0.0"
 asciidoc-diagrams = "2.3.2"
 protobuf-java = "4.36.2"
-ktor = "3.6.1"
+ktor = "3.6.2"
 serialization = "1.13.0"
 coroutines = "1.11.0"
 
